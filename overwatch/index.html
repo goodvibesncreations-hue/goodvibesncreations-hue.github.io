@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OverWatch - Critterlink parent controls</title>
+<style>
+  :root { --bg:#1d2040; --panel:#2c3166; --text:#f0f0fa; --dim:#9ca0be; --good:#60c46e; --bad:#e25858; --gold:#facc48; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:520px; margin:0 auto; padding:16px; }
+  h1 { font-size:22px; margin:4px 0 2px; }
+  .sub { color:var(--dim); margin:0 0 16px; font-size:14px; }
+  .card { background:var(--panel); border-radius:14px; padding:14px; margin:12px 0; }
+  button { font:inherit; font-weight:600; border:0; border-radius:10px; padding:12px 14px; background:#454b8c; color:var(--text); width:100%; margin:6px 0; }
+  button.go { background:var(--good); color:#10200f; }
+  button.bad { background:var(--bad); }
+  button:disabled { opacity:.45; }
+  .row { display:flex; gap:10px; }
+  .row > * { flex:1; }
+  .toggle { display:flex; justify-content:space-between; align-items:center; padding:8px 0; }
+  .toggle b { font-weight:600; }
+  .switch { width:auto; min-width:84px; margin:0; }
+  .on { background:var(--good); color:#10200f; }
+  .off { background:var(--bad); }
+  #status { color:var(--dim); font-size:14px; min-height:20px; }
+  #log { list-style:none; padding:0; margin:0; font-size:14px; }
+  #log li { padding:7px 0; border-bottom:1px solid #3b417a; }
+  #log li:last-child { border:0; }
+  input { font:inherit; width:100%; padding:12px; border-radius:10px; border:0; background:#14162e; color:var(--text); letter-spacing:4px; text-align:center; font-size:22px; }
+  .hidden { display:none; }
+  .note { color:var(--dim); font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>OverWatch</h1>
+  <p class="sub">Parent controls for a Critterlink watch, over Bluetooth. Only these settings and the activity log travel between this phone and the watch.</p>
+
+  <div class="card">
+    <button id="connect" class="go">CONNECT TO WATCH</button>
+    <div id="status">Not connected. Stay within a few metres of the watch.</div>
+  </div>
+
+  <div class="card hidden" id="pairCard">
+    <b>Pair this phone</b>
+    <p class="note">On the watch: Settings &gt; OVERWATCH &gt; type the PIN &gt; PAIR PHONE. Then type the 6-digit code it shows.</p>
+    <input id="code" inputmode="numeric" maxlength="6" placeholder="000000">
+    <button id="pair" class="go">PAIR</button>
+  </div>
+
+  <div class="card hidden" id="controls">
+    <div class="toggle"><b>Public chat</b><button id="pub" class="switch">-</button></div>
+    <div class="toggle"><b>Group chat</b><button id="grp" class="switch">-</button></div>
+    <div class="row">
+      <button id="refresh">REFRESH</button>
+      <button id="clear" class="bad">CLEAR LOG</button>
+    </div>
+    <div class="row">
+      <input id="newpin" inputmode="numeric" maxlength="4" placeholder="new PIN">
+      <button id="setpin">SET WATCH PIN</button>
+    </div>
+    <button id="unpair" class="bad">UNPAIR THIS PHONE</button>
+  </div>
+
+  <div class="card hidden" id="logCard">
+    <b>Activity log</b> <span class="note">(newest first)</span>
+    <ul id="log"></ul>
+  </div>
+
+  <p class="note">Needs Chrome on Android, or a Bluetooth-capable browser such as Bluefy on iPhone. Nothing is sent to the internet.</p>
+</main>
+<script>
+// OverWatch crypto for the parent page: ChaCha20-Poly1305 (RFC 8439), SHA-256
+// through the browser, and the line format the watch uses (src/overwatch.h).
+// Kept in its own block so the test can run it in Node too.
+const OW = (() => {
+  const rotl = (x, n) => ((x << n) | (x >>> (32 - n))) >>> 0;
+  const le32 = (b, i) => (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0;
+  function qr(s, a, b, c, d) {
+    s[a] = (s[a] + s[b]) >>> 0; s[d] = rotl(s[d] ^ s[a], 16);
+    s[c] = (s[c] + s[d]) >>> 0; s[b] = rotl(s[b] ^ s[c], 12);
+    s[a] = (s[a] + s[b]) >>> 0; s[d] = rotl(s[d] ^ s[a], 8);
+    s[c] = (s[c] + s[d]) >>> 0; s[b] = rotl(s[b] ^ s[c], 7);
+  }
+  function block(key, counter, nonce) {
+    const s = new Uint32Array(16);
+    s[0] = 0x61707865; s[1] = 0x3320646e; s[2] = 0x79622d32; s[3] = 0x6b206574;
+    for (let i = 0; i < 8; i++) s[4 + i] = le32(key, i * 4);
+    s[12] = counter >>> 0;
+    for (let i = 0; i < 3; i++) s[13 + i] = le32(nonce, i * 4);
+    const w = s.slice();
+    for (let i = 0; i < 10; i++) {
+      qr(w, 0, 4, 8, 12); qr(w, 1, 5, 9, 13); qr(w, 2, 6, 10, 14); qr(w, 3, 7, 11, 15);
+      qr(w, 0, 5, 10, 15); qr(w, 1, 6, 11, 12); qr(w, 2, 7, 8, 13); qr(w, 3, 4, 9, 14);
+    }
+    const out = new Uint8Array(64);
+    for (let i = 0; i < 16; i++) {
+      const v = (w[i] + s[i]) >>> 0;
+      out[i * 4] = v & 255; out[i * 4 + 1] = (v >>> 8) & 255; out[i * 4 + 2] = (v >>> 16) & 255; out[i * 4 + 3] = v >>> 24;
+    }
+    return out;
+  }
+  function chacha20(key, counter, nonce, data) {
+    const out = new Uint8Array(data.length);
+    for (let off = 0; off < data.length; off += 64) {
+      const ks = block(key, counter++, nonce);
+      for (let i = 0; i < 64 && off + i < data.length; i++) out[off + i] = data[off + i] ^ ks[i];
+    }
+    return out;
+  }
+  const leNum = (b) => { let n = 0n; for (let i = b.length - 1; i >= 0; i--) n = (n << 8n) | BigInt(b[i]); return n; };
+  function poly1305(key, msg) {
+    const r = leNum(key.slice(0, 16)) & 0x0ffffffc0ffffffc0ffffffc0fffffffn;
+    const s = leNum(key.slice(16, 32));
+    const p = (1n << 130n) - 5n;
+    let acc = 0n;
+    for (let i = 0; i < msg.length; i += 16) {
+      const chunk = msg.slice(i, i + 16);
+      const n = leNum(chunk) | (1n << BigInt(8 * chunk.length));
+      acc = ((acc + n) * r) % p;
+    }
+    acc = (acc + s) & ((1n << 128n) - 1n);
+    const tag = new Uint8Array(16);
+    for (let i = 0; i < 16; i++) { tag[i] = Number(acc & 255n); acc >>= 8n; }
+    return tag;
+  }
+  function tagOf(key, nonce, ct) {  // no extra data, like the watch
+    const otk = block(key, 0, nonce).slice(0, 32);
+    const pad = (n) => (16 - (n % 16)) % 16;
+    const m = new Uint8Array(ct.length + pad(ct.length) + 16);
+    m.set(ct, 0);
+    let o = ct.length + pad(ct.length);
+    o += 8;  // aad length 0
+    let n = ct.length;
+    for (let i = 0; i < 8; i++) { m[o + i] = n & 255; n = Math.floor(n / 256); }
+    return poly1305(otk, m);
+  }
+  const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  const unhex = (s) => { if (s.length % 2 || /[^0-9a-f]/.test(s)) return null; const b = new Uint8Array(s.length / 2); for (let i = 0; i < b.length; i++) b[i] = parseInt(s.substr(i * 2, 2), 16); return b; };
+  const te = new TextEncoder(), td = new TextDecoder();
+
+  async function sha256(bytes) { return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)); }
+  async function deriveKey(code, salt) {
+    const c = String(code).padStart(6, "0");
+    const first = new Uint8Array(9 + 6 + 16);
+    first.set(te.encode("OverWatch"), 0); first.set(te.encode(c), 9); first.set(salt, 15);
+    let k = await sha256(first);
+    for (let i = 0; i < 1000; i++) k = await sha256(k);
+    return k;
+  }
+  function nonceOf(who, session, ctr) {
+    const n = new Uint8Array(12);
+    n[0] = who.charCodeAt(0); n.set(session, 1);
+    n[8] = ctr & 255; n[9] = (ctr >>> 8) & 255; n[10] = (ctr >>> 16) & 255; n[11] = ctr >>> 24;
+    return n;
+  }
+  function sealLine(key, who, session, ctr, text) {
+    const nonce = nonceOf(who, session, ctr);
+    const ct = chacha20(key, 1, nonce, te.encode(text));
+    const out = new Uint8Array(12 + ct.length + 16);
+    out.set(nonce, 0); out.set(ct, 12); out.set(tagOf(key, nonce, ct), 12 + ct.length);
+    return hex(out);
+  }
+  // -> {ctr, text} or null
+  function openLine(key, who, session, after, line) {
+    const b = unhex(line);
+    if (!b || b.length < 28 || b[0] !== who.charCodeAt(0)) return null;
+    for (let i = 0; i < 7; i++) if (b[1 + i] !== session[i]) return null;
+    const ctr = le32(b, 8);
+    if (ctr <= after) return null;
+    const nonce = b.slice(0, 12), ct = b.slice(12, b.length - 16), tag = b.slice(b.length - 16);
+    const want = tagOf(key, nonce, ct);
+    let diff = 0;
+    for (let i = 0; i < 16; i++) diff |= want[i] ^ tag[i];
+    if (diff) return null;
+    return { ctr, text: td.decode(chacha20(key, 1, nonce, ct)) };
+  }
+  return { chacha20, poly1305, block, tagOf, hex, unhex, deriveKey, sealLine, openLine };
+})();
+if (typeof module !== "undefined") module.exports = OW;
+
+</script>
+<script>
+const SVC = "6f770001-6372-6974-7465-726c696e6b00";
+const RX = "6f770002-6372-6974-7465-726c696e6b00";
+const TX = "6f770003-6372-6974-7465-726c696e6b00";
+const $ = (id) => document.getElementById(id);
+let dev, rx, session, key, outCtr = 0, inCtr = 0, inbuf = "", waiting = [], lines = [], logItems = [];
+
+const status = (t) => { $("status").textContent = t; };
+const show = (id, on) => $(id).classList.toggle("hidden", !on);
+
+function keyFor() { try { const h = localStorage.getItem("ow_key_" + dev.id); return h ? OW.unhex(h) : null; } catch (e) { return null; } }
+function saveKey(k) { try { localStorage.setItem("ow_key_" + dev.id, OW.hex(k)); } catch (e) {} }
+function forgetKey() { try { localStorage.removeItem("ow_key_" + dev.id); } catch (e) {} }
+
+function onData(ev) {
+  inbuf += new TextDecoder().decode(ev.target.value);
+  let i;
+  while ((i = inbuf.indexOf("\n")) >= 0) { lines.push(inbuf.slice(0, i)); inbuf = inbuf.slice(i + 1); }
+  while (waiting.length && lines.length) waiting.shift()(lines.shift());
+}
+function nextLine(ms = 6000) {
+  return new Promise((res, rej) => {
+    if (lines.length) return res(lines.shift());
+    const t = setTimeout(() => { waiting = waiting.filter((w) => w !== f); rej(new Error("The watch didn't answer")); }, ms);
+    const f = (l) => { clearTimeout(t); res(l); };
+    waiting.push(f);
+  });
+}
+async function writeLine(l) {
+  const b = new TextEncoder().encode(l + "\n");
+  for (let i = 0; i < b.length; i += 20) await rx.writeValueWithResponse(b.slice(i, i + 20));
+}
+async function plain(l) { await writeLine(l); return nextLine(); }
+async function sealed(text) {
+  await writeLine(OW.sealLine(key, "P", session, ++outCtr, text));
+  return readSealed();
+}
+async function readSealed() {
+  const l = await nextLine();
+  if (l === "ERR key") throw new Error("key");
+  const m = OW.openLine(key, "W", session, inCtr, l);
+  if (!m) throw new Error("A reply didn't check out");
+  inCtr = m.ctr;
+  return m.text;
+}
+async function hello() {
+  lines = []; inbuf = "";
+  const h = await plain("HI");
+  if (!h.startsWith("HELLO ")) throw new Error("Not a Critterlink watch");
+  session = OW.unhex(h.slice(6)); outCtr = 0; inCtr = 0;
+}
+
+function showSettings(t) {
+  const m = /pub=(\d) grp=(\d)/.exec(t);
+  if (!m) return;
+  for (const [id, v] of [["pub", m[1]], ["grp", m[2]]]) {
+    $(id).textContent = v === "1" ? "ON" : "OFF";
+    $(id).className = "switch " + (v === "1" ? "on" : "off");
+    $(id).dataset.v = v;
+  }
+}
+function showLog() {
+  const ul = $("log");
+  ul.innerHTML = "";
+  if (!logItems.length) { const li = document.createElement("li"); li.textContent = "Nothing yet."; li.className = "note"; ul.appendChild(li); }
+  for (const l of logItems.slice().reverse()) { const li = document.createElement("li"); li.textContent = l; ul.appendChild(li); }
+}
+async function refresh() {
+  logItems = [];
+  showSettings(await sealed("GET"));
+  for (;;) {
+    const t = await readSealed();
+    if (t === "END") break;
+    if (t.startsWith("LOG ")) logItems.push(t.slice(4));
+  }
+  showLog();
+  show("controls", true); show("logCard", true); show("pairCard", false);
+  status("Connected and paired.");
+}
+async function guarded(fn) {
+  try { await fn(); }
+  catch (e) {
+    if (e.message === "key") { forgetKey(); key = null; show("controls", false); show("logCard", false); show("pairCard", true); status("This phone isn't paired with that watch. Pair it below."); }
+    else status(e.message || String(e));
+  }
+}
+
+$("connect").onclick = () => guarded(async () => {
+  if (!navigator.bluetooth) { status("This browser can't use Bluetooth. Use Chrome on Android, or Bluefy on iPhone."); return; }
+  status("Choose \"Espruino Critter\" in the list...");
+  dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: "Espruino Critter" }], optionalServices: [SVC] });
+  dev.addEventListener("gattserverdisconnected", () => { status("Disconnected. Tap CONNECT to try again."); show("controls", false); });
+  status("Connecting...");
+  const gatt = await dev.gatt.connect();
+  const svc = await gatt.getPrimaryService(SVC);
+  rx = await svc.getCharacteristic(RX);
+  const tx = await svc.getCharacteristic(TX);
+  tx.addEventListener("characteristicvaluechanged", onData);
+  await tx.startNotifications();
+  await hello();
+  key = keyFor();
+  if (key) await refresh();
+  else { show("pairCard", true); status("Connected. Pair this phone to continue."); }
+});
+
+$("pair").onclick = () => guarded(async () => {
+  const code = $("code").value.trim();
+  if (!/^\d{6}$/.test(code)) { status("Type the 6 digits shown on the watch."); return; }
+  await hello();
+  const s = await plain("PAIR");
+  if (s === "ERR pairmode") { status("On the watch, open OVERWATCH > PAIR PHONE first."); return; }
+  if (!s.startsWith("SALT ")) throw new Error("Unexpected answer from the watch");
+  status("Pairing...");
+  key = await OW.deriveKey(code, OW.unhex(s.slice(5)));
+  let r;
+  try { r = await sealed("PAIROK"); } catch (e) { if (e.message === "key") { key = null; status("That code didn't match. Check the watch and try again."); return; } throw e; }
+  if (r !== "OK paired") throw new Error("Pairing didn't finish");
+  saveKey(key);
+  $("code").value = "";
+  await refresh();
+});
+
+$("refresh").onclick = () => guarded(refresh);
+for (const id of ["pub", "grp"]) {
+  $(id).onclick = () => guarded(async () => {
+    const v = $(id).dataset.v === "1" ? "0" : "1";
+    showSettings(await sealed(id.toUpperCase() + " " + v));
+    status((id === "pub" ? "Public" : "Group") + " chat is now " + (v === "1" ? "on." : "off."));
+  });
+}
+$("clear").onclick = () => guarded(async () => {
+  if (!confirm("Clear the watch's activity log?")) return;
+  await sealed("CLEARLOG");
+  logItems = []; showLog(); status("Log cleared.");
+});
+$("setpin").onclick = () => guarded(async () => {
+  const p = $("newpin").value.trim();
+  if (!/^\d{4}$/.test(p) || p === "0000") { status("A PIN is 4 digits (not 0000)."); return; }
+  const r = await sealed("PIN " + p);
+  $("newpin").value = "";
+  status(r === "OK pin set" ? "The watch's PIN is changed." : "The watch didn't take that PIN.");
+});
+$("unpair").onclick = () => guarded(async () => {
+  if (!confirm("Unpair this phone from the watch?")) return;
+  await sealed("UNPAIR");
+  forgetKey(); key = null;
+  show("controls", false); show("logCard", false); show("pairCard", true);
+  status("Unpaired.");
+});
+</script>
+</body>
+</html>
