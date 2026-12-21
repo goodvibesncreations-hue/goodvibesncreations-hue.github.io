@@ -1,0 +1,28 @@
+{
+  "name": "Critterlink for the CYD",
+  "version": "0.34",
+  "new_install_prompt_erase": false,
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "parts": [
+        {
+          "path": "fw/cyd/bootloader.bin",
+          "offset": 4096
+        },
+        {
+          "path": "fw/cyd/partitions.bin",
+          "offset": 32768
+        },
+        {
+          "path": "fw/cyd/boot_app0.bin",
+          "offset": 57344
+        },
+        {
+          "path": "fw/cyd/firmware.bin",
+          "offset": 65536
+        }
+      ]
+    }
+  ]
+}

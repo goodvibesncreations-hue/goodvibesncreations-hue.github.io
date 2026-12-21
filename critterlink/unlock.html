@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unlock Critterlink</title>
+<style>
+  :root { --bg:#1d2040; --panel:#2c3166; --text:#f0f0fa; --dim:#9ca0be; --good:#60c46e; --bad:#e25858; --gold:#facc48; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:480px; margin:0 auto; padding:16px; }
+  h1 { font-size:24px; margin:4px 0 2px; }
+  .sub { color:var(--dim); margin:0 0 12px; font-size:14px; }
+  .card { background:var(--panel); border-radius:14px; padding:14px; margin:12px 0; }
+  label { display:block; color:var(--dim); font-size:13px; margin:10px 0 4px; }
+  input, textarea { font:inherit; width:100%; padding:12px; border-radius:10px; border:0; background:#14162e; color:var(--text); }
+  #id { letter-spacing:2px; text-transform:uppercase; text-align:center; font-weight:700; color:var(--gold); }
+  button, a.btn { display:block; text-align:center; text-decoration:none; font:inherit; font-weight:600; border:0; border-radius:10px; padding:13px 14px; background:#454b8c; color:var(--text); width:100%; margin:10px 0 0; }
+  .go { background:var(--good) !important; color:#10200f !important; }
+  .bad { color:var(--bad); }
+  .hidden { display:none; }
+  .big { font-size:20px; font-weight:700; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Unlock Critterlink</h1>
+  <p class="sub">Ask for the 4-digit code that unlocks your device. It only takes a minute.</p>
+
+  <div class="card hidden" id="sentCard">
+    <p class="big">Request sent!</p>
+    <p>You'll get a <b>4-digit code</b> back. Type it on the device's keypad and tap <b>OK</b>.</p>
+    <p class="sub">Unlocking is once only: it stays unlocked through updates.</p>
+  </div>
+
+  <form class="card" id="form" method="POST" action="https://formsubmit.co/Critterlinksetup@gmail.com">
+    <label for="id">Device ID (on the device's screen)</label>
+    <input id="id" name="Device" placeholder="A4C1-38F2-9B0E" maxlength="17" autocapitalize="characters" required>
+    <label for="name">Your name</label>
+    <input id="name" name="Name" placeholder="So we know who you are" required maxlength="40">
+    <label for="phone">Your phone number (optional: to get the code by text)</label>
+    <input id="phone" name="Phone" type="tel" placeholder="555-123-4567" maxlength="20">
+    <label for="note">Note (optional)</label>
+    <input id="note" name="Note" placeholder="e.g. Maya's watch" maxlength="80">
+    <input type="hidden" name="Get the code" id="link">
+    <input type="hidden" name="_subject" id="subject" value="Critterlink unlock request">
+    <input type="hidden" name="_template" value="table">
+    <input type="hidden" name="_captcha" value="false">
+    <input type="hidden" name="_next" id="next">
+    <button class="go" type="submit" id="send">Request unlock</button>
+    <a class="btn hidden" id="textBtn">Send the request by text instead</a>
+    <p class="sub bad" id="msg"></p>
+  </form>
+  <p class="sub">Your name, number and note go only to the person who gave you the game, to send your code.</p>
+</main>
+<script>
+// Text-message requests go to this number (leave empty to hide that button).
+const OWNER_PHONE = "";
+const MAKER = "https://goodvibesncreations-hue.github.io/critterlink/maker.html";
+const q = new URLSearchParams(location.search);
+const $ = id => document.getElementById(id);
+if (q.get("sent")) { $("sentCard").classList.remove("hidden"); $("form").classList.add("hidden"); }
+function pretty(t) {
+  const h = t.replace(/[^0-9a-f]/gi, "").toUpperCase();
+  return h.length === 12 ? h.slice(0,4) + "-" + h.slice(4,8) + "-" + h.slice(8) : null;
+}
+if (q.get("id")) $("id").value = pretty(q.get("id")) || q.get("id");
+function makerLink() {
+  const p = new URLSearchParams({ id: (pretty($("id").value) || "").replace(/-/g, ""), name: $("name").value.trim() });
+  if ($("phone").value.trim()) p.set("phone", $("phone").value.trim());
+  if ($("note").value.trim()) p.set("note", $("note").value.trim());
+  return MAKER + "?" + p.toString();
+}
+function check() {
+  if (!pretty($("id").value)) { $("msg").textContent = "The device ID has 12 letters and numbers, like A4C1-38F2-9B0E."; return false; }
+  if (!$("name").value.trim()) { $("msg").textContent = "Please add your name."; return false; }
+  $("msg").textContent = "";
+  return true;
+}
+$("form").addEventListener("submit", e => {
+  if (!check()) { e.preventDefault(); return; }
+  $("id").value = pretty($("id").value);
+  $("link").value = makerLink();
+  $("subject").value = "Critterlink unlock: " + $("name").value.trim();
+  $("next").value = location.origin + location.pathname + "?sent=1";
+  $("send").disabled = true;
+  $("send").textContent = "Sending...";
+});
+if (OWNER_PHONE) {
+  const t = $("textBtn");
+  t.classList.remove("hidden");
+  t.addEventListener("click", e => {
+    if (!check()) { e.preventDefault(); return; }
+    const note = $("note").value.trim();
+    const body = "Critterlink unlock please! I'm " + $("name").value.trim() + ", device " + pretty($("id").value) +
+      (note ? " (" + note + ")" : "") + ". Code link: " + makerLink();
+    t.href = "sms:" + OWNER_PHONE + "?&body=" + encodeURIComponent(body);
+  });
+}
+</script>
+</body>
+</html>

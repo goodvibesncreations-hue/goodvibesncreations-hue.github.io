@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Critterlink unlock maker</title>
+<style>
+  :root { --bg:#1d2040; --panel:#2c3166; --text:#f0f0fa; --dim:#9ca0be; --good:#60c46e; --bad:#e25858; --gold:#facc48; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:480px; margin:0 auto; padding:16px; }
+  h1 { font-size:22px; margin:4px 0 2px; }
+  .sub { color:var(--dim); margin:0 0 12px; font-size:14px; }
+  .card { background:var(--panel); border-radius:14px; padding:14px; margin:12px 0; }
+  label { display:block; color:var(--dim); font-size:13px; margin:8px 0 4px; }
+  input { font:inherit; width:100%; padding:12px; border-radius:10px; border:0; background:#14162e; color:var(--text); }
+  #id { letter-spacing:2px; text-transform:uppercase; }
+  button, a.btn { display:block; text-align:center; text-decoration:none; font:inherit; font-weight:600; border:0; border-radius:10px; padding:13px 14px; background:#454b8c; color:var(--text); width:100%; margin:8px 0 0; }
+  .go { background:var(--good) !important; color:#10200f !important; }
+  #code { font-size:56px; font-weight:800; letter-spacing:14px; text-align:center; color:var(--gold); margin:6px 0 0; min-height:70px; }
+  .who { text-align:center; color:var(--dim); }
+  .bad { color:var(--bad); }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Unlock maker</h1>
+  <p class="sub">Makes the 4-digit unlock code for a Critterlink device.</p>
+
+  <div class="card" id="pwCard">
+    <label for="pw">Your unlock password</label>
+    <input id="pw" type="password" autocomplete="current-password" placeholder="word-word-word-00">
+    <button class="go" id="pwSave">Remember on this phone</button>
+    <p class="sub" id="pwMsg" style="margin-top:8px"></p>
+  </div>
+
+  <div class="card hidden" id="makeCard">
+    <label for="id">Device ID (from the request)</label>
+    <input id="id" placeholder="A4C1-38F2-9B0E" maxlength="17" autocapitalize="characters">
+    <div id="code"></div>
+    <p class="who" id="who"></p>
+    <a class="btn go hidden" id="text">Text the code</a>
+    <button id="copy" class="hidden">Copy the code</button>
+  </div>
+  <p class="sub"><a href="#" id="forget" style="color:var(--dim)">Forget the password on this phone</a></p>
+</main>
+<script>
+const CHECK = "2876afc281ef";
+const enc = new TextEncoder();
+const q = new URLSearchParams(location.search);
+let key = null;
+
+async function sha(bytes) { return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)); }
+function hex(b) { return [...b].map(x => x.toString(16).padStart(2, "0")).join(""); }
+async function keyFrom(pw) { return sha(enc.encode("critterlink-unlock-v1|" + pw)); }
+async function good(k) {
+  const both = new Uint8Array(k.length + 5); both.set(k); both.set(enc.encode("check"), k.length);
+  return hex(await sha(both)).slice(0, 12) === CHECK;
+}
+async function codeFor(id) {
+  const k = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const msg = new Uint8Array(17); msg.set(enc.encode("CL-UNLOCK-1")); msg.set(id, 11);
+  const h = new Uint8Array(await crypto.subtle.sign("HMAC", k, msg));
+  const v = ((h[0] << 24) >>> 0) + (h[1] << 16) + (h[2] << 8) + h[3];
+  return String(v % 10000).padStart(4, "0");
+}
+function parseId(t) {
+  const h = t.replace(/[^0-9a-f]/gi, "");
+  if (h.length !== 12) return null;
+  return new Uint8Array(h.match(/../g).map(x => parseInt(x, 16)));
+}
+function pretty(id) { const h = hex(id).toUpperCase(); return h.slice(0,4) + "-" + h.slice(4,8) + "-" + h.slice(8); }
+
+async function show() {
+  const id = parseId(document.getElementById("id").value);
+  const codeEl = document.getElementById("code"), text = document.getElementById("text"), copy = document.getElementById("copy");
+  if (!id) { codeEl.textContent = ""; text.classList.add("hidden"); copy.classList.add("hidden"); return; }
+  const code = await codeFor(id);
+  codeEl.textContent = code;
+  copy.classList.remove("hidden");
+  copy.onclick = () => navigator.clipboard && navigator.clipboard.writeText(code);
+  const name = q.get("name") || "", phone = (q.get("phone") || "").replace(/[^0-9+]/g, "");
+  if (phone) {
+    const body = "Your Critterlink unlock code is " + code + " (device " + pretty(id) + "). Have fun!";
+    text.href = "sms:" + phone + "?&body=" + encodeURIComponent(body);
+    text.textContent = "Text " + (name || "them") + " the code";
+    text.classList.remove("hidden");
+  } else text.classList.add("hidden");
+}
+
+async function start(k) {
+  key = k;
+  document.getElementById("pwCard").classList.add("hidden");
+  document.getElementById("makeCard").classList.remove("hidden");
+  const name = q.get("name"), phone = q.get("phone"), note = q.get("note");
+  document.getElementById("who").textContent =
+    [name && ("For " + name), phone, note && ("\u201c" + note + "\u201d")].filter(Boolean).join("  \u00b7  ");
+  if (q.get("id")) document.getElementById("id").value = q.get("id");
+  show();
+}
+
+document.getElementById("id").addEventListener("input", show);
+document.getElementById("pwSave").onclick = async () => {
+  const k = await keyFrom(document.getElementById("pw").value.trim());
+  if (!(await good(k))) { const m = document.getElementById("pwMsg"); m.textContent = "That isn't the unlock password."; m.className = "sub bad"; return; }
+  try { localStorage.setItem("clKey", hex(k)); } catch (e) {}
+  start(k);
+};
+document.getElementById("forget").onclick = e => { e.preventDefault(); try { localStorage.removeItem("clKey"); } catch (x) {} location.reload(); };
+(async () => {
+  let saved = null;
+  try { saved = localStorage.getItem("clKey"); } catch (e) {}
+  if (saved) {
+    const k = new Uint8Array(saved.match(/../g).map(x => parseInt(x, 16)));
+    if (await good(k)) start(k);
+  }
+})();
+</script>
+</body>
+</html>
