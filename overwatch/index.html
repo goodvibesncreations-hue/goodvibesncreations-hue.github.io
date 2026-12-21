@@ -30,6 +30,11 @@
   input { font:inherit; width:100%; padding:12px; border-radius:10px; border:0; background:#14162e; color:var(--text); letter-spacing:4px; text-align:center; font-size:22px; }
   .hidden { display:none; }
   .note { color:var(--dim); font-size:13px; }
+  .days { display:flex; gap:6px; margin:8px 0; }
+  .days button { margin:0; padding:10px 0; font-size:14px; }
+  .days button.on { background:var(--good); color:#10200f; }
+  label { display:block; color:var(--dim); font-size:13px; }
+  input[type=time] { letter-spacing:0; font-size:18px; padding:10px; margin-top:4px; }
 </style>
 </head>
 <body>
@@ -61,6 +66,17 @@
       <button id="setpin">SET WATCH PIN</button>
     </div>
     <button id="unpair" class="bad">UNPAIR THIS PHONE</button>
+  </div>
+
+  <div class="card hidden" id="schoolCard">
+    <div class="toggle"><b>School hours lock</b><button id="schOn" class="switch">-</button></div>
+    <p class="note">During these hours the watch only shows the clock: no game, no chat. Alarms still ring.</p>
+    <div class="days" id="schDays"></div>
+    <div class="row"><label>Locks at<input type="time" id="schStart"></label><label>Unlocks at<input type="time" id="schEnd"></label></div>
+    <div class="toggle"><b>Unlock for a break</b><button id="schBrk" class="switch">-</button></div>
+    <div class="row" id="brkRow"><label>Break starts<input type="time" id="schBs"></label><label>Break ends<input type="time" id="schBe"></label></div>
+    <div class="toggle"><b>Phone alerts at school</b><button id="schAl" class="switch">-</button></div>
+    <button id="schSave" class="go">SAVE SCHOOL HOURS</button>
   </div>
 
   <div class="card hidden" id="logCard">
@@ -242,6 +258,43 @@ function showSettings(t) {
     $(id).dataset.v = v;
   }
 }
+// ---- school hours ----
+const DAYS = ["S", "M", "T", "W", "T", "F", "S"];
+let sch = null;
+const toTime = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+const fromTime = v => { const [h, m] = v.split(":").map(Number); return h * 60 + m; };
+function setSwitch(id, on) { $(id).textContent = on ? "ON" : "OFF"; $(id).className = "switch " + (on ? "on" : "off"); }
+function drawSchool() {
+  setSwitch("schOn", sch.on); setSwitch("schBrk", sch.brk); setSwitch("schAl", sch.alerts);
+  const d = $("schDays"); d.innerHTML = "";
+  DAYS.forEach((n, i) => {
+    const b = document.createElement("button");
+    b.textContent = n; b.className = (sch.days >> i & 1) ? "on" : "";
+    b.onclick = () => { sch.days ^= 1 << i; drawSchool(); };
+    d.appendChild(b);
+  });
+  $("schStart").value = toTime(sch.start); $("schEnd").value = toTime(sch.end);
+  $("schBs").value = toTime(sch.bs); $("schBe").value = toTime(sch.be);
+  $("brkRow").style.display = sch.brk ? "flex" : "none";
+}
+function showSchool(t) {
+  const m = /^SCH on=(\d) days=(\d+) lock=(\d+)-(\d+) brk=(\d) (\d+)-(\d+) alerts=(\d)$/.exec(t);
+  if (!m) return false;
+  const v = m.slice(1).map(Number);
+  sch = { on: v[0], days: v[1], start: v[2], end: v[3], brk: v[4], bs: v[5], be: v[6], alerts: v[7] };
+  drawSchool(); show("schoolCard", true);
+  return true;
+}
+$("schOn").onclick = () => { sch.on ^= 1; drawSchool(); };
+$("schBrk").onclick = () => { sch.brk ^= 1; drawSchool(); };
+$("schAl").onclick = () => { sch.alerts ^= 1; drawSchool(); };
+$("schSave").onclick = () => guarded(async () => {
+  sch.start = fromTime($("schStart").value || "08:00"); sch.end = fromTime($("schEnd").value || "15:00");
+  sch.bs = fromTime($("schBs").value || "11:30"); sch.be = fromTime($("schBe").value || "12:15");
+  const r = await sealed(`SCH on=${sch.on} days=${sch.days} lock=${sch.start}-${sch.end} brk=${sch.brk} ${sch.bs}-${sch.be} alerts=${sch.alerts}`);
+  status(showSchool(r) ? "School hours saved on the watch." : "The watch didn't take those hours.");
+});
+
 function showLog() {
   const ul = $("log");
   ul.innerHTML = "";
@@ -255,6 +308,7 @@ async function refresh() {
     const t = await readSealed();
     if (t === "END") break;
     if (t.startsWith("LOG ")) logItems.push(t.slice(4));
+    else if (t.startsWith("SCH ")) showSchool(t);
   }
   showLog();
   show("controls", true); show("logCard", true); show("pairCard", false);
