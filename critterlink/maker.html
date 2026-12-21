@@ -38,7 +38,8 @@
 
   <div class="card hidden" id="makeCard">
     <label for="id">Device ID (from the request)</label>
-    <input id="id" placeholder="A4C1-38F2-9B0E" maxlength="17" autocapitalize="characters">
+    <input id="id" placeholder="Type the ID shown on the watch" maxlength="17" autocapitalize="characters" autocomplete="off">
+    <p class="sub" id="hint" style="margin:8px 0 0">The code appears here once all 12 letters and numbers are in.</p>
     <div id="code"></div>
     <p class="who" id="who"></p>
     <a class="btn go hidden" id="text">Text the code</a>
@@ -76,6 +77,7 @@ function pretty(id) { const h = hex(id).toUpperCase(); return h.slice(0,4) + "-"
 async function show() {
   const id = parseId(document.getElementById("id").value);
   const codeEl = document.getElementById("code"), text = document.getElementById("text"), copy = document.getElementById("copy");
+  document.getElementById("hint").style.display = id ? "none" : "block";
   if (!id) { codeEl.textContent = ""; text.classList.add("hidden"); copy.classList.add("hidden"); return; }
   const code = await codeFor(id);
   codeEl.textContent = code;
