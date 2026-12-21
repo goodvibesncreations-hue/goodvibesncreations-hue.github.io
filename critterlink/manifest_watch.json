@@ -1,6 +1,6 @@
 {
   "name": "Critterlink for the AMOLED 2.06 watch",
-  "version": "0.36",
+  "version": "0.36.1",
   "new_install_prompt_erase": false,
   "builds": [
     {
