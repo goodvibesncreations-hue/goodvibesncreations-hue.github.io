@@ -21,7 +21,7 @@
   #code { font-size:56px; font-weight:800; letter-spacing:14px; text-align:center; color:var(--gold); margin:6px 0 0; min-height:70px; }
   .who { text-align:center; color:var(--dim); }
   .bad { color:var(--bad); }
-  .hidden { display:none; }
+  .hidden { display:none !important; }
 </style>
 </head>
 <body>
@@ -38,8 +38,8 @@
 
   <div class="card hidden" id="makeCard">
     <label for="id">Device ID (from the request)</label>
-    <input id="id" placeholder="Type the ID shown on the watch" maxlength="17" autocapitalize="characters" autocomplete="off">
-    <p class="sub" id="hint" style="margin:8px 0 0">The code appears here once all 12 letters and numbers are in.</p>
+    <input id="id" placeholder="A4C1-38F2-9B0E" maxlength="17" autocapitalize="characters" autocomplete="off">
+    <p class="sub" id="hint" style="margin:8px 0 0">Type the ID shown on the device (this one is only an example). The code appears here once all 12 letters and numbers are in.</p>
     <div id="code"></div>
     <p class="who" id="who"></p>
     <a class="btn go hidden" id="text">Text the code</a>
