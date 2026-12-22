@@ -48,14 +48,14 @@
     <input type="hidden" name="_captcha" value="false">
     <input type="hidden" name="_next" id="next">
     <button class="go" type="submit" id="send">Request unlock</button>
-    <a class="btn hidden" id="textBtn">Send the request by text instead</a>
+    <button class="hidden" type="button" id="textBtn">Send the request by text instead</button>
     <p class="sub bad" id="msg"></p>
   </form>
   <p class="sub">Your name, number and note go only to the person who gave you the game, to send your code.</p>
 </main>
 <script>
 // Text-message requests go to this number (leave empty to hide that button).
-const OWNER_PHONE = "";
+const OWNER_PHONE = "+13477328650";
 const MAKER = "https://goodvibesncreations-hue.github.io/critterlink/maker.html";
 const q = new URLSearchParams(location.search);
 const $ = id => document.getElementById(id);
@@ -89,12 +89,12 @@ $("form").addEventListener("submit", e => {
 if (OWNER_PHONE) {
   const t = $("textBtn");
   t.classList.remove("hidden");
-  t.addEventListener("click", e => {
-    if (!check()) { e.preventDefault(); return; }
+  t.addEventListener("click", () => {
+    if (!check()) return;
     const note = $("note").value.trim();
     const body = "Critterlink unlock please! I'm " + $("name").value.trim() + ", device " + pretty($("id").value) +
       (note ? " (" + note + ")" : "") + ". Code link: " + makerLink();
-    t.href = "sms:" + OWNER_PHONE + "?&body=" + encodeURIComponent(body);
+    location.href = "sms:" + OWNER_PHONE + "?&body=" + encodeURIComponent(body);
   });
 }
 </script>
