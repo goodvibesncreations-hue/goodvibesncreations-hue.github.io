@@ -1,6 +1,6 @@
 {
   "name": "Critterlink for the CYD",
-  "version": "0.43",
+  "version": "0.44",
   "new_install_prompt_erase": true,
   "builds": [
     {
