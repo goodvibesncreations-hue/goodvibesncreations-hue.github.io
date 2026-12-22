@@ -45,6 +45,24 @@
     <a class="btn go hidden" id="text">Text the code</a>
     <button id="copy" class="hidden">Copy the code</button>
   </div>
+  <div class="card hidden" id="boardCard">
+    <h2 style="margin:0 0 6px;font-size:20px">Leaderboard</h2>
+    <div id="setup">
+      <p class="sub">Easiest on a computer. In your free Cloudflare account (dash.cloudflare.com):</p>
+      <ol style="padding-left:20px;margin:8px 0">
+        <li><b>Workers &amp; Pages</b> &rarr; <b>Create application</b> &rarr; <b>Start with Hello World</b>. Name it <b>critterlink</b> and press <b>Deploy</b>.</li>
+        <li>Press <b>Edit code</b>. Delete everything in there, paste the server code, and press <b>Deploy</b>.
+          <button id="copyCode">Copy the server code</button></li>
+        <li><b>Storage &amp; Databases</b> &rarr; <b>D1 SQL database</b> &rarr; <b>Create</b>. Name it <b>critterlink</b>.</li>
+        <li>Back in your <b>critterlink</b> worker: <b>Bindings</b> &rarr; <b>Add binding</b> &rarr; <b>D1 database</b>. Variable name <b>DB</b> (capitals), then pick critterlink.</li>
+        <li>In the worker's <b>Settings</b> &rarr; <b>Variables and Secrets</b> &rarr; <b>Add</b>. Type <b>Secret</b>, name <b>BOARD_KEY</b>, paste the key as the value, and press <b>Deploy</b>.
+          <button id="copyKey">Copy the secret key</button></li>
+        <li>Press <b>Visit</b>. It should say "The Critterlink leaderboard is working." Send that page's address to Claude.</li>
+      </ol>
+    </div>
+    <div id="players"></div>
+    <p class="sub" id="boardMsg"></p>
+  </div>
   <p class="sub"><a href="#" id="forget" style="color:var(--dim)">Forget the password on this phone</a></p>
 </main>
 <script>
@@ -92,8 +110,51 @@ async function show() {
   } else text.classList.add("hidden");
 }
 
+// ---- the leaderboard: setting it up, then hiding players ----
+async function hmac(k, msg) {
+  const h = await crypto.subtle.importKey("raw", k, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", h, enc.encode(msg)));
+}
+const boardKey = () => hmac(key, "CL-BOARD-1");
+const say = t => { document.getElementById("boardMsg").textContent = t; };
+async function copy(t, what) {
+  try { await navigator.clipboard.writeText(t); say(what + " copied. Paste it in Cloudflare."); }
+  catch (e) { say("This browser wouldn't copy. Try another one."); }
+}
+async function boardAsk(url, n, hide) {
+  const body = JSON.stringify({ n, hide, t: Date.now() });
+  const r = await fetch(url + "/hide", { method: "POST", body, headers: { "x-sign": hex(await hmac(await boardKey(), "admin|" + body)) } });
+  if (!r.ok) throw new Error(await r.text());
+  const box = document.getElementById("players"), rows = await r.json();
+  box.replaceChildren();
+  rows.forEach(p => {
+    const d = document.createElement("div"), b = document.createElement("button"), t = document.createElement("span");
+    d.style.cssText = "display:flex;align-items:center;gap:10px;margin:8px 0";
+    t.style.cssText = "flex:1;overflow-wrap:anywhere" + (p.hidden ? ";opacity:.5" : "");
+    t.textContent = (p.name || "(removed)") + (p.level ? " \u00b7 " + p.creature + " Lv " + p.level : "");
+    b.style.cssText = "width:auto;margin:0"; b.textContent = p.hidden ? "Show" : "Hide";
+    b.onclick = () => boardAsk(url, p.n, !p.hidden).catch(() => say("That didn't work. Try again."));
+    d.append(t, b); box.append(d);
+  });
+  say(rows.length ? "Hidden players stay hidden, even if they send again." : "Nobody has sent a score yet.");
+}
+async function boardStart() {
+  document.getElementById("boardCard").classList.remove("hidden");
+  document.getElementById("copyKey").onclick = async () => copy(hex(await boardKey()), "Key");
+  let code = "";
+  fetch("board-server.txt", { cache: "no-cache" }).then(r => r.text()).then(t => { code = t; }).catch(() => {});
+  document.getElementById("copyCode").onclick = () => code ? copy(code, "Server code") : say("Still loading. Try again in a moment.");
+  try {
+    const u = (await (await fetch("board.txt", { cache: "no-cache" })).text()).trim();
+    if (!u) return;
+    document.getElementById("setup").classList.add("hidden");
+    await boardAsk(u, 0, false);
+  } catch (e) { say("Couldn't reach the leaderboard."); }
+}
+
 async function start(k) {
   key = k;
+  boardStart();
   document.getElementById("pwCard").classList.add("hidden");
   document.getElementById("makeCard").classList.remove("hidden");
   const name = q.get("name"), phone = q.get("phone"), note = q.get("note");
