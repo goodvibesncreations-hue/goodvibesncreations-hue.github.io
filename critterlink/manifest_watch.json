@@ -1,7 +1,7 @@
 {
   "name": "Critterlink for the AMOLED 2.06 watch",
   "version": "0.37.1",
-  "new_install_prompt_erase": false,
+  "new_install_prompt_erase": true,
   "builds": [
     {
       "chipFamily": "ESP32-S3",
@@ -24,5 +24,6 @@
         }
       ]
     }
-  ]
+  ],
+  "new_install_improv_wait_time": 0
 }
