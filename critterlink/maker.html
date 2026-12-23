@@ -29,6 +29,8 @@
   .person .row button { margin:8px 0 0; padding:10px 6px; font-size:15px; }
   .tag { float:right; font-size:13px; font-weight:600; border-radius:8px; padding:2px 8px; background:var(--gold); color:#1d2040; }
   .tag.done { background:var(--good); }
+  .tag.look { background:var(--bad); color:#fff; }
+  .person ul { margin:6px 0; padding-left:20px; }
 </style>
 </head>
 <body>
@@ -76,6 +78,12 @@
       </form>
     </div>
     <p class="sub" id="listMsg" style="margin:10px 0 0"></p>
+  </div>
+  <div class="card hidden" id="healthCard">
+    <h2 style="margin:0 0 6px;font-size:20px">Watch health</h2>
+    <p class="sub">Each watch sends this along with its scores. Only you can see it here.</p>
+    <div id="health"></div>
+    <p class="sub" id="healthMsg" style="margin:10px 0 0"></p>
   </div>
   <div class="card hidden" id="boardCard">
     <h2 style="margin:0 0 6px;font-size:20px">Leaderboard</h2>
@@ -192,6 +200,7 @@ async function listAsk(a, more) {
   if (!r.ok) throw r.status;
   list = await r.json();
   drawList();
+  if (a === "open" || a === "new") healthStart();
 }
 function drawList() {
   el("listLogin").classList.add("hidden"); el("listOpen").classList.remove("hidden");
@@ -216,6 +225,52 @@ function drawList() {
     row.append(code, ed, del); d.append(row); box.append(d);
   });
   listSay(list.length ? rows.length + (rows.length === 1 ? " request" : " requests") + (f ? " found" : "") : "No requests yet. New ones show up here by themselves.");
+}
+// ---- how everyone's watch is doing ----
+const verNum = v => { const [a, b, c] = String(v || "0").split(".").map(Number); return (a || 0) * 1e6 + (b || 0) * 1e3 + (c || 0); };
+const howLong = m => m >= 60 ? Math.floor(m / 60) + "h " + m % 60 + "m" : m + "m";
+function problems(r, newest) {  // what's worth a look, in plain words
+  const out = [];
+  if (r.crash) out.push((r.crashv === r.v ? "Crashed on this version: " : "Older crash (" + (r.crashv || "before 0.69") + "): ") + r.crash.replace(/^Crash /, "") + (r.crashn > 1 ? ", " + r.crashn + " in all" : ""));
+  if (r.frz) out.push((r.frzv === r.v ? "Froze on this version: " : "Older freeze: ") + Math.floor(r.frz / 1000) + "-" + r.frz % 1000);
+  if (r.pause > 1500) out.push("Paused for " + (r.pause / 1000).toFixed(1) + " s (" + r.pstep + "-" + r.pscr + ")");
+  if (r.mem !== undefined && r.mem < 15) out.push("Memory ran low: " + r.mem + " KB");
+  if (r.save !== undefined && r.save < 1000) out.push("Save space is low: " + r.save);
+  if (r.nap === 0) out.push("Battery resting turned itself off after a crash");
+  if (r.saver === 0) out.push("Battery saver is off");
+  if (r.phone) out.push("Phone link is on (uses more battery)");
+  if (verNum(r.v) < newest) out.push("Has an older version: " + r.v);
+  return out;
+}
+const urgent = r => r.crash && r.crashv === r.v || r.frz && r.frzv === r.v || r.pause > 1500 || r.mem < 15 || r.save < 1000 || r.nap === 0;
+async function healthStart() {
+  el("healthCard").classList.remove("hidden");
+  const body = JSON.stringify({ a: "health", t: Date.now(), token }), say = t => { el("healthMsg").textContent = t; };
+  try {
+    const r = await fetch(listUrl + "/people", { method: "POST", body, headers: { "x-sign": hex(await hmac(await boardKey(), "admin|" + body)) } });
+    if (!r.ok) throw r.status;
+    const rows = await r.json(), box = el("health"), newest = Math.max(0, ...rows.map(x => verNum(x.v))), by = new Map();
+    rows.forEach(x => by.has(x.id) ? by.get(x.id).push(x) : by.set(x.id, [x]));
+    box.replaceChildren();
+    const put = (tag, t, cls) => { const e = document.createElement(tag); if (t) e.textContent = t; if (cls) e.className = cls; return e; };
+    const when = at => new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+    [...by.values()].sort((a, b) => !!urgent(b[0]) - !!urgent(a[0]) || b[0].at - a[0].at).forEach(list => {
+      const r = list[0], d = put("div", "", "person"), bad = problems(r, newest);
+      d.append(put("span", urgent(r) ? "Needs a look" : "Fine", "tag" + (urgent(r) ? " look" : " done")), put("b", r.name), put("div", "Version " + (r.v || "?") + "  \u00b7  " + when(r.at), "sub"));
+      if (bad.length) { const ul = put("ul"); bad.forEach(t => ul.append(put("li", t))); d.append(ul); }
+      d.append(put("div", r.ub ? "Battery " + r.from + "% to " + r.bat + "% in " + howLong(r.ub) + " (screen on " + howLong(r.lit) + ")" : "Battery " + r.bat + "%" + (r.usb ? ", plugged in" : "")));
+      if (r.ub) d.append(put("div", "Radio on " + r.lradio + "% with the screen on, " + r.dradio + "% with it off", "sub"));
+      const c = put("button", "Copy report for Claude");
+      c.type = "button";
+      c.onclick = async () => {
+        try { await navigator.clipboard.writeText("Critterlink watch health, newest first:\n" + list.map(x => { const { id, name, at, ...n } = x; return new Date(at).toISOString() + " " + JSON.stringify(n); }).join("\n")); c.textContent = "Copied"; }
+        catch (e) { c.textContent = "Couldn't copy"; }
+        setTimeout(() => { c.textContent = "Copy report for Claude"; }, 2500);
+      };
+      d.append(c); box.append(d);
+    });
+    say(rows.length ? "" : "No reports yet. They come with SEND MY SCORES on watches with version 0.69 or newer.");
+  } catch (e) { say("Couldn't load the reports. Try again in a minute."); }
 }
 function openEdit(p) {
   editing = p.n || 0;
