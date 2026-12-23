@@ -40,6 +40,8 @@
     <input id="name" name="Name" placeholder="So we know who you are" required maxlength="40">
     <label for="phone">Your phone number (optional: to get the code by text)</label>
     <input id="phone" name="Phone" type="tel" placeholder="555-123-4567" maxlength="20">
+    <label for="email">Your email (optional)</label>
+    <input id="email" name="Email" type="email" placeholder="you@example.com" maxlength="80">
     <label for="note">Note (optional)</label>
     <input id="note" name="Note" placeholder="e.g. Maya's watch" maxlength="80">
     <input type="hidden" name="Get the code" id="link">
@@ -51,7 +53,7 @@
     <button class="hidden" type="button" id="textBtn">Send the request by text instead</button>
     <p class="sub bad" id="msg"></p>
   </form>
-  <p class="sub">Your name, number and note go only to the person who gave you the game, to send your code.</p>
+  <p class="sub">What you type goes only to the person who gave you the game. They keep it on a private list, to send your code and remember who has which device. Ask them any time to remove yours. Under 13? Ask a grown-up to fill this in.</p>
 </main>
 <script>
 // Text-message requests go to this number (leave empty to hide that button).
@@ -68,6 +70,7 @@ if (q.get("id")) $("id").value = pretty(q.get("id")) || q.get("id");
 function makerLink() {
   const p = new URLSearchParams({ id: (pretty($("id").value) || "").replace(/-/g, ""), name: $("name").value.trim() });
   if ($("phone").value.trim()) p.set("phone", $("phone").value.trim());
+  if ($("email").value.trim()) p.set("email", $("email").value.trim());
   if ($("note").value.trim()) p.set("note", $("note").value.trim());
   return MAKER + "?" + p.toString();
 }
@@ -77,20 +80,34 @@ function check() {
   $("msg").textContent = "";
   return true;
 }
+// Puts the request on the owner's private list as well (the text or email still goes out).
+let server = "";
+window.addEventListener("pageshow", () => { $("send").disabled = false; $("send").textContent = "Request unlock"; });  // came back with the back button
+fetch("board.txt", { cache: "no-cache" }).then(r => r.text()).then(t => { server = t.trim(); }).catch(() => {});
+function keep() {
+  if (!server) return Promise.resolve();
+  const v = id => $(id).value.trim();
+  return fetch(server + "/request", { method: "POST", keepalive: true, headers: { "content-type": "text/plain" },
+    body: JSON.stringify({ id: pretty(v("id")), name: v("name"), phone: v("phone"), email: v("email"), note: v("note") }) }).catch(() => {});
+}
 $("form").addEventListener("submit", e => {
-  if (!check()) { e.preventDefault(); return; }
+  e.preventDefault();
+  if (!check()) return;
   $("id").value = pretty($("id").value);
   $("link").value = makerLink();
   $("subject").value = "Critterlink unlock: " + $("name").value.trim();
   $("next").value = location.origin + location.pathname + "?sent=1";
   $("send").disabled = true;
   $("send").textContent = "Sending...";
+  // on the list first (3 s at most), then the email
+  Promise.race([keep(), new Promise(done => setTimeout(done, 3000))]).then(() => $("form").submit());
 });
 if (OWNER_PHONE) {
   const t = $("textBtn");
   t.classList.remove("hidden");
   t.addEventListener("click", () => {
     if (!check()) return;
+    keep();
     const note = $("note").value.trim();
     const body = "Critterlink unlock please! I'm " + $("name").value.trim() + ", device " + pretty($("id").value) +
       (note ? " (" + note + ")" : "") + ". Code link: " + makerLink();

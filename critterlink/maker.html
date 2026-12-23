@@ -22,6 +22,13 @@
   .who { text-align:center; color:var(--dim); }
   .bad { color:var(--bad); }
   .hidden { display:none !important; }
+  .person { border-top:1px solid #454b8c; padding:12px 0; overflow-wrap:anywhere; }
+  .person b { font-size:18px; }
+  .person a { color:var(--gold); }
+  .person .row { display:flex; gap:8px; }
+  .person .row button { margin:8px 0 0; padding:10px 6px; font-size:15px; }
+  .tag { float:right; font-size:13px; font-weight:600; border-radius:8px; padding:2px 8px; background:var(--gold); color:#1d2040; }
+  .tag.done { background:var(--good); }
 </style>
 </head>
 <body>
@@ -45,6 +52,31 @@
     <a class="btn go hidden" id="text">Text the code</a>
     <button id="copy" class="hidden">Copy the code</button>
   </div>
+  <div class="card hidden" id="listCard">
+    <h2 style="margin:0 0 6px;font-size:20px">Unlock requests</h2>
+    <form id="listLogin" class="hidden">
+      <p class="sub" id="listWhy"></p>
+      <input type="text" name="username" autocomplete="username" value="Critterlink list" class="hidden" aria-hidden="true">
+      <label for="listPw">List password</label>
+      <input id="listPw" type="password" autocomplete="current-password" minlength="8">
+      <button class="go" type="submit" id="listGo">Open the list</button>
+    </form>
+    <div id="listOpen" class="hidden">
+      <input id="find" type="search" placeholder="Search name, device, phone..." aria-label="Search the list">
+      <div id="people"></div>
+      <button id="addBtn" type="button">Add someone</button>
+      <form id="edit" class="hidden">
+        <label for="eId">Device ID</label><input id="eId" maxlength="17" required>
+        <label for="eName">Name</label><input id="eName" maxlength="40" required>
+        <label for="ePhone">Phone</label><input id="ePhone" type="tel" maxlength="20">
+        <label for="eEmail">Email</label><input id="eEmail" type="email" maxlength="80">
+        <label for="eNote">Note</label><input id="eNote" maxlength="80">
+        <button class="go" type="submit">Save</button>
+        <button type="button" id="eCancel">Cancel</button>
+      </form>
+    </div>
+    <p class="sub" id="listMsg" style="margin:10px 0 0"></p>
+  </div>
   <div class="card hidden" id="boardCard">
     <h2 style="margin:0 0 6px;font-size:20px">Leaderboard</h2>
     <div id="setup">
@@ -63,13 +95,15 @@
     <div id="players"></div>
     <p class="sub" id="boardMsg"></p>
   </div>
-  <p class="sub"><a href="#" id="forget" style="color:var(--dim)">Forget the password on this phone</a></p>
+  <p class="sub"><a href="#" id="forget" style="color:var(--dim)">Forget the passwords on this device</a></p>
 </main>
 <script>
 const CHECK = "2876afc281ef";
 const enc = new TextEncoder();
 const q = new URLSearchParams(location.search);
 let key = null;
+// Who the code on screen is for: from the link in a request, or picked from the list.
+let who = { n: 0, name: q.get("name") || "", phone: q.get("phone") || "", email: q.get("email") || "", note: q.get("note") || "" };
 
 async function sha(bytes) { return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)); }
 function hex(b) { return [...b].map(x => x.toString(16).padStart(2, "0")).join(""); }
@@ -92,6 +126,11 @@ function parseId(t) {
 }
 function pretty(id) { const h = hex(id).toUpperCase(); return h.slice(0,4) + "-" + h.slice(4,8) + "-" + h.slice(8); }
 
+function showWho() {
+  document.getElementById("who").textContent =
+    [who.name && ("For " + who.name), who.phone, who.email, who.note && ("\u201c" + who.note + "\u201d")].filter(Boolean).join("  \u00b7  ");
+}
+
 async function show() {
   const id = parseId(document.getElementById("id").value);
   const codeEl = document.getElementById("code"), text = document.getElementById("text"), copy = document.getElementById("copy");
@@ -101,7 +140,7 @@ async function show() {
   codeEl.textContent = code;
   copy.classList.remove("hidden");
   copy.onclick = () => navigator.clipboard && navigator.clipboard.writeText(code);
-  const name = q.get("name") || "", phone = (q.get("phone") || "").replace(/[^0-9+]/g, "");
+  const name = who.name, phone = who.phone.replace(/[^0-9+]/g, "");
   if (phone) {
     const body = "Your Critterlink unlock code is " + code + " (device " + pretty(id) + "). Have fun!";
     text.href = "sms:" + phone + "?&body=" + encodeURIComponent(body);
@@ -138,6 +177,109 @@ async function boardAsk(url, n, hide) {
   });
   say(rows.length ? "Hidden players stay hidden, even if they send again." : "Nobody has sent a score yet.");
 }
+// ---- the private list of requests ----
+const el = id => document.getElementById(id);
+let listUrl = "", token = "", list = [], editing = 0, fresh = false;
+const listSay = t => { el("listMsg").textContent = t; };
+const plainId = t => t.replace(/[^0-9a-f]/gi, "").toUpperCase();
+async function tokenFrom(pw) {  // slow on purpose, so the password can't be guessed quickly
+  const k = await crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveBits"]);
+  return hex(new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode("critterlink-people-v1"), iterations: 400000 }, k, 256)));
+}
+async function listAsk(a, more) {
+  const body = JSON.stringify({ a, t: Date.now(), token, ...more });
+  const r = await fetch(listUrl + "/people", { method: "POST", body, headers: { "x-sign": hex(await hmac(await boardKey(), "admin|" + body)) } });
+  if (!r.ok) throw r.status;
+  list = await r.json();
+  drawList();
+}
+function drawList() {
+  el("listLogin").classList.add("hidden"); el("listOpen").classList.remove("hidden");
+  const f = el("find").value.trim().toLowerCase(), box = el("people");
+  box.replaceChildren();
+  const put = (tag, t, cls) => { const e = document.createElement(tag); if (t) e.textContent = t; if (cls) e.className = cls; return e; };
+  const rows = list.filter(p => !f || [p.id, pretty(parseId(p.id)), p.name, p.phone, p.email, p.note].join(" ").toLowerCase().includes(f));
+  rows.forEach(p => {
+    const d = put("div", "", "person"), row = put("div", "", "row");
+    d.append(put("span", p.coded ? "Code sent" : "Waiting", "tag" + (p.coded ? " done" : "")), put("b", p.name), put("div", pretty(parseId(p.id))));
+    if (p.phone) { const a = put("a", p.phone); a.href = "tel:" + p.phone.replace(/[^0-9+]/g, ""); const w = put("div"); w.append(a); d.append(w); }
+    if (p.email) { const a = put("a", p.email); a.href = "mailto:" + encodeURIComponent(p.email).replace("%40", "@"); const w = put("div"); w.append(a); d.append(w); }
+    if (p.note) d.append(put("div", "\u201c" + p.note + "\u201d"));
+    d.append(put("div", new Date(p.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) + (p.coded ? "  \u00b7  code sent " + new Date(p.coded).toLocaleDateString([], { dateStyle: "medium" }) : ""), "sub"));
+    const code = put("button", "Get code"), ed = put("button", "Edit"), del = put("button", "Delete");
+    code.onclick = () => { who = { ...p }; el("id").value = pretty(parseId(p.id)); showWho(); show(); el("makeCard").scrollIntoView({ behavior: "smooth" }); };
+    ed.onclick = () => openEdit(p);
+    del.onclick = () => {
+      if (del.textContent !== "Sure?") { del.textContent = "Sure?"; setTimeout(() => { del.textContent = "Delete"; }, 4000); return; }
+      listAsk("del", { n: p.n }).catch(listFail);
+    };
+    row.append(code, ed, del); d.append(row); box.append(d);
+  });
+  listSay(list.length ? rows.length + (rows.length === 1 ? " request" : " requests") + (f ? " found" : "") : "No requests yet. New ones show up here by themselves.");
+}
+function openEdit(p) {
+  editing = p.n || 0;
+  el("eId").value = p.id ? pretty(parseId(p.id)) : ""; el("eName").value = p.name || ""; el("ePhone").value = p.phone || "";
+  el("eEmail").value = p.email || ""; el("eNote").value = p.note || "";
+  el("edit").classList.remove("hidden"); el("edit").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+function listLogin(isNew) {
+  fresh = isNew;
+  el("listOpen").classList.add("hidden"); el("listLogin").classList.remove("hidden");
+  el("listWhy").textContent = isNew ? "Make a password for this list, at least 8 characters. Use a different one from your unlock password, and save it: it can't be looked up later." : "This list has its own password, because it has people's phone numbers and emails.";
+  el("listPw").autocomplete = isNew ? "new-password" : "current-password";
+  el("listGo").textContent = isNew ? "Make the list" : "Open the list";
+}
+function listFail(e) {
+  if (e === 401) { token = ""; try { localStorage.removeItem("clList"); } catch (x) {} listLogin(false); listSay("That isn't the list password."); }
+  else if (e === 428) { token = ""; listLogin(true); listSay(""); }
+  else listSay(e === 429 ? "Too many wrong tries. Wait an hour." : "Couldn't reach the list. Try again in a minute.");
+}
+function listStart(u) {
+  listUrl = u;
+  el("listCard").classList.remove("hidden");
+  try { token = localStorage.getItem("clList") || ""; } catch (e) {}
+  if (token) listAsk("open").catch(listFail);
+  else { token = "0".repeat(64); isListNew(); }
+}
+async function isListNew() {  // has a password been chosen yet? (asks without trying one)
+  const body = JSON.stringify({ a: "ask", t: Date.now(), token });
+  token = "";
+  try {
+    const r = await fetch(listUrl + "/people", { method: "POST", body, headers: { "x-sign": hex(await hmac(await boardKey(), "admin|" + body)) } });
+    listLogin(r.status === 428);
+  } catch (e) { listLogin(false); listSay("Couldn't reach the list. Try again in a minute."); }
+}
+el("listLogin").onsubmit = async e => {
+  e.preventDefault();
+  const pw = el("listPw").value;
+  if (pw.length < 8) { listSay("It needs at least 8 characters."); return; }
+  if (fresh && await good(await keyFrom(pw.trim()))) { listSay("Pick a different one from your unlock password."); return; }
+  listSay("Opening..."); el("listGo").disabled = true;
+  token = await tokenFrom(pw);
+  try { await listAsk(fresh ? "new" : "open"); el("listPw").value = ""; try { localStorage.setItem("clList", token); } catch (x) {} }
+  catch (x) { listFail(x); }
+  el("listGo").disabled = false;
+};
+el("find").oninput = drawList;
+// Starts with whatever's on screen from a request link, but not with someone already on the list.
+el("addBtn").onclick = () => openEdit(who.n ? {} : { ...who, id: parseId(el("id").value) ? plainId(el("id").value) : "" });
+el("eCancel").onclick = () => el("edit").classList.add("hidden");
+el("edit").onsubmit = async e => {
+  e.preventDefault();
+  if (!parseId(el("eId").value)) { listSay("The device ID has 12 letters and numbers."); return; }
+  const v = id => el(id).value.trim();
+  try { await listAsk("save", { n: editing, id: plainId(v("eId")), name: v("eName"), phone: v("ePhone"), email: v("eEmail"), note: v("eNote") }); el("edit").classList.add("hidden"); }
+  catch (x) { listFail(x); }
+};
+// Sending or copying a code ticks that person off.
+function sentCode() {
+  const id = plainId(el("id").value), p = list.find(x => x.n === who.n) || list.find(x => x.id === id && !x.coded);
+  if (token && p) listAsk("coded", { n: p.n }).catch(() => {});
+}
+el("text").addEventListener("click", sentCode);
+el("copy").addEventListener("click", sentCode);
+
 async function boardStart() {
   document.getElementById("boardCard").classList.remove("hidden");
   document.getElementById("copyKey").onclick = async () => copy(hex(await boardKey()), "Key");
@@ -148,6 +290,7 @@ async function boardStart() {
     const u = (await (await fetch("board.txt", { cache: "no-cache" })).text()).trim();
     if (!u) return;
     document.getElementById("setup").classList.add("hidden");
+    listStart(u);
     await boardAsk(u, 0, false);
   } catch (e) { say("Couldn't reach the leaderboard."); }
 }
@@ -157,21 +300,19 @@ async function start(k) {
   boardStart();
   document.getElementById("pwCard").classList.add("hidden");
   document.getElementById("makeCard").classList.remove("hidden");
-  const name = q.get("name"), phone = q.get("phone"), note = q.get("note");
-  document.getElementById("who").textContent =
-    [name && ("For " + name), phone, note && ("\u201c" + note + "\u201d")].filter(Boolean).join("  \u00b7  ");
+  showWho();
   if (q.get("id")) document.getElementById("id").value = q.get("id");
   show();
 }
 
-document.getElementById("id").addEventListener("input", show);
+document.getElementById("id").addEventListener("input", () => { who = { n: 0, name: "", phone: "", email: "", note: "" }; showWho(); show(); });
 document.getElementById("pwSave").onclick = async () => {
   const k = await keyFrom(document.getElementById("pw").value.trim());
   if (!(await good(k))) { const m = document.getElementById("pwMsg"); m.textContent = "That isn't the unlock password."; m.className = "sub bad"; return; }
   try { localStorage.setItem("clKey", hex(k)); } catch (e) {}
   start(k);
 };
-document.getElementById("forget").onclick = e => { e.preventDefault(); try { localStorage.removeItem("clKey"); } catch (x) {} location.reload(); };
+document.getElementById("forget").onclick = e => { e.preventDefault(); try { localStorage.removeItem("clKey"); localStorage.removeItem("clList"); } catch (x) {} location.reload(); };
 (async () => {
   let saved = null;
   try { saved = localStorage.getItem("clKey"); } catch (e) {}

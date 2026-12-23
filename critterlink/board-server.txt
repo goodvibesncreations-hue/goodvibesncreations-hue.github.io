@@ -1,6 +1,7 @@
 // Critterlink leaderboard - runs on Cloudflare Workers (free plan).
 // Needs: a D1 database bound as DB, and a secret called BOARD_KEY.
-// Keeps only: a scrambled device number, the player name, and the scores.
+// The leaderboard keeps only a scrambled device number, the player name and the scores.
+// It also keeps the owner's private list of unlock requests (people), see below.
 const SITE = "https://goodvibesncreations-hue.github.io";
 const DAY0 = Date.UTC(2026, 0, 1) / 86400000;
 const enc = new TextEncoder();
@@ -95,6 +96,68 @@ async function hide(env, req, now) {
   return new Response(JSON.stringify(r.results), { headers: { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": SITE } });
 }
 
+// ---- the owner's private list of unlock requests ----
+// Anyone can add a request (the unlock page does); only the owner can read it.
+// Reading needs the owner's list password as well as the admin signature: the
+// signature's key is inside the game, so on its own it isn't safe enough for this.
+// The page sends a slow hash of that password and only a hash of that is kept here.
+async function setupPeople(env) {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS people (n INTEGER PRIMARY KEY, id TEXT, name TEXT, phone TEXT, email TEXT, note TEXT, at INTEGER, coded INTEGER DEFAULT 0)").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT)").run();
+}
+const line = (s, n) => typeof s === "string" ? s.replace(/[\x00-\x1f\x7f]/g, " ").trim().slice(0, n) : "";
+function person(p) {
+  const id = typeof p.id === "string" ? p.id.replace(/[^0-9a-f]/gi, "").toUpperCase() : "";
+  const r = { id, name: line(p.name, 40), phone: line(p.phone, 20), email: line(p.email, 80), note: line(p.note, 80) };
+  return id.length === 12 && r.name ? r : null;
+}
+async function request(env, req, now) {
+  const body = await req.text();
+  if (body.length > 1000) return text("ERR too long", 413);
+  let p = null;
+  try { p = person(JSON.parse(body)); } catch (e) {}
+  if (!p) return text("ERR bad", 400);
+  await setupPeople(env);
+  const c = await env.DB.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(at > ?), 0) AS hour FROM people").bind(now - 3600000).first();
+  if (c.hour >= 30 || c.total >= 3000) return text("ERR busy", 429);
+  const same = await env.DB.prepare("SELECT n FROM people WHERE id = ? AND name = ? AND phone = ? AND email = ? AND note = ? AND at > ?")
+    .bind(p.id, p.name, p.phone, p.email, p.note, now - 86400000).first();
+  if (!same) await env.DB.prepare("INSERT INTO people (id, name, phone, email, note, at) VALUES (?, ?, ?, ?, ?, ?)").bind(p.id, p.name, p.phone, p.email, p.note, now).run();
+  return text("OK");
+}
+async function people(env, req, now) {
+  const body = await req.text();
+  if (body.length > 1500 || !(await signed(env, "admin", body, req.headers.get("x-sign")))) return text("ERR no", 403);
+  const p = JSON.parse(body), token = String(p.token || "");
+  if (Math.abs(now - p.t) > 600000 || !/^[0-9a-f]{64}$/.test(token)) return text("ERR old", 400);
+  await setupPeople(env);
+  const get = async k => (await env.DB.prepare("SELECT v FROM settings WHERE k = ?").bind(k).first())?.v;
+  const put = (k, v) => env.DB.prepare("INSERT INTO settings (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = ?2").bind(k, v).run();
+  const hash = hex(await crypto.subtle.digest("SHA-256", enc.encode("people|" + token)));
+  const kept = await get("list");
+  if (p.a === "ask") return kept ? text("ERR password", 401) : text("ERR new", 428);  // only "is there a password yet?"
+  const [tries, since] = (await get("bad") || "0 0").split(" ").map(Number), fresh = now - since < 3600000;
+  if (fresh && tries >= 10) return text("ERR wait", 429);
+  if (!kept) {
+    if (p.a !== "new") return text("ERR new", 428);  // no password chosen yet
+    await env.DB.prepare("INSERT INTO settings (k, v) VALUES ('list', ?) ON CONFLICT(k) DO NOTHING").bind(hash).run();
+    if (await get("list") !== hash) return text("ERR password", 401);
+  } else if (kept !== hash) {
+    await put("bad", fresh ? (tries + 1) + " " + since : "1 " + now);
+    return text("ERR password", 401);
+  }
+  if (p.a === "save") {
+    const r = person(p);
+    if (!r) return text("ERR bad", 400);
+    if (p.n) await env.DB.prepare("UPDATE people SET id = ?, name = ?, phone = ?, email = ?, note = ? WHERE n = ?").bind(r.id, r.name, r.phone, r.email, r.note, p.n).run();
+    else await env.DB.prepare("INSERT INTO people (id, name, phone, email, note, at) VALUES (?, ?, ?, ?, ?, ?)").bind(r.id, r.name, r.phone, r.email, r.note, now).run();
+  }
+  if (p.a === "coded") await env.DB.prepare("UPDATE people SET coded = ? WHERE n = ?").bind(now, p.n).run();
+  if (p.a === "del") await env.DB.prepare("DELETE FROM people WHERE n = ?").bind(p.n).run();
+  const r = await env.DB.prepare("SELECT n, id, name, phone, email, note, at, coded FROM people ORDER BY at DESC LIMIT 500").all();
+  return new Response(JSON.stringify(r.results), { headers: { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": SITE } });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), now = Date.now();
@@ -102,6 +165,8 @@ export default {
       if (req.method === "OPTIONS") return text("");
       if (req.method === "POST" && url.pathname === "/score") return await score(env, req, now);
       if (req.method === "POST" && url.pathname === "/hide") return await hide(env, req, now);
+      if (req.method === "POST" && url.pathname === "/request") return await request(env, req, now);
+      if (req.method === "POST" && url.pathname === "/people") return await people(env, req, now);
       if (req.method !== "GET") return text("ERR", 405);
       await setup(env);
       const week = thisWeek(now);
