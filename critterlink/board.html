@@ -15,6 +15,7 @@
   .tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
   .tabs button { font:inherit; font-weight:600; min-height:44px; padding:8px 4px; border:0; border-radius:10px; background:#454b8c; color:var(--text); }
   .tabs button[aria-selected=true] { background:var(--joy); color:#1d2040; }
+  .tabs h2 { grid-column:1/-1; margin:8px 0 0; font-size:15px; color:var(--dim); }
   button:focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
   ol { list-style:none; margin:14px 0 0; padding:0; }
   li { display:grid; grid-template-columns:40px 1fr auto; align-items:center; gap:8px; background:var(--panel); border-radius:12px; padding:11px 14px; margin-bottom:8px; }
@@ -35,12 +36,19 @@
     <button role="tab" data-by="caught">Dex</button>
     <button role="tab" data-by="rank">Rank</button>
     <button role="tab" data-by="steps">Steps</button>
+    <h2>Mini games</h2>
+    <button role="tab" data-by="quick">Quick tap</button>
+    <button role="tab" data-by="snacks">Snacks</button>
+    <button role="tab" data-by="tries">Memory</button>
+    <button role="tab" data-by="maze">Maze</button>
   </div>
   <ol id="list"></ol>
   <p class="note" id="note">Loading...</p>
 </main>
 <script>
-const WHAT = { level: "Creature level", caught: "Different critters caught", rank: "Ranked battle points", steps: "Steps this week (starts over on Sunday)" };
+const WHAT = { level: "Creature level", caught: "Different critters caught", rank: "Ranked battle points", steps: "Steps this week (starts over on Sunday)",
+  quick: "Fastest tap, in thousandths of a second", snacks: "Most snacks caught in one game", tries: "Fewest tries to find every pair", maze: "Tilt mazes finished" };
+const LOW = ["quick", "tries"];  // lower is better
 const list = document.getElementById("list"), note = document.getElementById("note");
 let players = null, by = "level";
 function ago(t) {
@@ -52,12 +60,12 @@ function draw() {
   document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.by === by));
   if (!players) return;
   list.replaceChildren();
-  const rows = players.filter(p => p[by] > 0).sort((a, b) => b[by] - a[by] || a.at - b.at).slice(0, 50);
+  const rows = players.filter(p => p[by] > 0).sort((a, b) => (LOW.includes(by) ? a[by] - b[by] : b[by] - a[by]) || a.at - b.at).slice(0, 50);
   rows.forEach((p, i) => {
     const li = document.createElement("li"), who = document.createElement("div");
     if (!i) li.className = "first";
     who.append(el("name", p.name), el("crit", (p.level ? p.creature + ", level " + p.level : "Still an egg") + " \u00b7 " + ago(p.at)));
-    li.append(el("place", i + 1), who, el("score", p[by].toLocaleString()));
+    li.append(el("place", i + 1), who, el("score", p[by].toLocaleString() + (by === "quick" ? " ms" : "")));
     list.append(li);
   });
   note.textContent = rows.length ? WHAT[by] : "Nobody yet. Be the first!";
