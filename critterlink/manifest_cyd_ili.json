@@ -1,6 +1,6 @@
 {
   "name": "Critterlink for the CYD (older ILI9341 screen)",
-  "version": "0.75",
+  "version": "0.76",
   "new_install_prompt_erase": true,
   "builds": [
     {
