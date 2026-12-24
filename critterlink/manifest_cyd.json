@@ -1,6 +1,6 @@
 {
   "name": "Critterlink for the CYD",
-  "version": "0.72",
+  "version": "0.73",
   "new_install_prompt_erase": true,
   "builds": [
     {
@@ -21,6 +21,10 @@
         {
           "path": "fw/cyd/firmware.bin",
           "offset": 65536
+        },
+        {
+          "path": "fw/cyd/card.bin",
+          "offset": 3473408
         }
       ]
     }
