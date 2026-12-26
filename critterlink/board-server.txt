@@ -207,6 +207,7 @@ async function people(env, req, now) {
 //   pres: "I'm on", one row a mailbox, written over each time.   msgs: waiting messages.
 // One request does it all: r boxes to read, a (as many) messages taken in up to
 // this number, p presence to write [box, data], s messages to send [box, data].
+// (A battle, a trade or a link code is a box in pres too: "where I stand".)
 const NET = { wait: 4, full: 20, most: 5000, days: 14, on: true };
 async function setupNet(env) {
   await env.DB.batch([
@@ -223,8 +224,8 @@ async function net(env, req, now) {
   if (!NET.on) return text("ERR closed", 503);
   let q = null;
   try { q = JSON.parse(body); } catch (e) {}
-  const r = q && q.r, a = q && q.a || [], p = q && pairs(q.p, 24), s = q && pairs(q.s, 3);
-  if (!Array.isArray(r) || r.length < 1 || r.length > 24 || !r.every(isBox) || !Array.isArray(a) || !a.every(x => whole(x, 0, 4294967295)) || !p || !s) return text("ERR bad", 400);
+  const r = q && q.r, a = q && q.a || [], p = q && pairs(q.p, 30), s = q && pairs(q.s, 3);
+  if (!Array.isArray(r) || r.length > 36 || !r.every(isBox) || !Array.isArray(a) || !a.every(x => whole(x, 0, 4294967295)) || !p || !s) return text("ERR bad", 400);
   const db = env.DB, marks = r.map(() => "?").join(","), todo = [];
   r.forEach((box, i) => { if (a[i]) todo.push(db.prepare("DELETE FROM msgs WHERE box = ? AND n <= ?").bind(box, a[i])); });
   if (p.length) todo.push(db.prepare("INSERT INTO pres (box, at, data) VALUES " + p.map(() => "(?,?,?)").join(",") + " ON CONFLICT(box) DO UPDATE SET at = excluded.at, data = excluded.data")
