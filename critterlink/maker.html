@@ -36,7 +36,7 @@
 <body>
 <main>
   <h1>Unlock maker</h1>
-  <p class="sub">Makes the 4-digit unlock code for a Critterlink device.</p>
+  <p class="sub">Makes the unlock code: 4 digits for a watch or CYD, 6 for the phone app.</p>
 
   <div class="card" id="pwCard">
     <label for="pw">Your unlock password</label>
@@ -120,7 +120,13 @@ async function good(k) {
   const both = new Uint8Array(k.length + 5); both.set(k); both.set(enc.encode("check"), k.length);
   return hex(await sha(both)).slice(0, 12) === CHECK;
 }
+// The phone app's IDs start with CA11: six digits, which the server checks.
+const isApp = id => id[0] === 0xCA && id[1] === 0x11;
 async function codeFor(id) {
+  if (isApp(id)) {
+    const h = await hmac(await boardKey(), "app|" + hex(id));
+    return String((((h[0] << 24) >>> 0) + (h[1] << 16) + (h[2] << 8) + h[3]) % 1000000).padStart(6, "0");
+  }
   const k = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const msg = new Uint8Array(17); msg.set(enc.encode("CL-UNLOCK-1")); msg.set(id, 11);
   const h = new Uint8Array(await crypto.subtle.sign("HMAC", k, msg));
@@ -146,11 +152,12 @@ async function show() {
   if (!id) { codeEl.textContent = ""; text.classList.add("hidden"); copy.classList.add("hidden"); return; }
   const code = await codeFor(id);
   codeEl.textContent = code;
+  codeEl.style.letterSpacing = isApp(id) ? "8px" : "";
   copy.classList.remove("hidden");
   copy.onclick = () => navigator.clipboard && navigator.clipboard.writeText(code);
   const name = who.name, phone = who.phone.replace(/[^0-9+]/g, "");
   if (phone) {
-    const body = "Your Critterlink unlock code is " + code + " (device " + pretty(id) + "). Have fun!";
+    const body = "Your Critterlink unlock code is " + code + " (" + (isApp(id) ? "phone app " : "device ") + pretty(id) + "). Have fun!";
     text.href = "sms:" + phone + "?&body=" + encodeURIComponent(body);
     text.textContent = "Text " + (name || "them") + " the code";
     text.classList.remove("hidden");

@@ -25,16 +25,16 @@
 <body>
 <main>
   <h1>Unlock Critterlink</h1>
-  <p class="sub">Ask for the 4-digit code that unlocks your device. It only takes a minute.</p>
+  <p class="sub">Ask for the code that unlocks your watch, CYD or phone app. It only takes a minute.</p>
 
   <div class="card hidden" id="sentCard">
     <p class="big">Request sent!</p>
-    <p>You'll get a <b>4-digit code</b> back. Type it on the device's keypad and tap <b>OK</b>.</p>
+    <p>You'll get a <b>code</b> back: 4 digits for a watch or CYD, 6 for the phone app. Type it in there and tap <b>OK</b>.</p>
     <p class="sub">Unlocking is once only: it stays unlocked through updates.</p>
   </div>
 
   <form class="card" id="form" method="POST" action="https://formsubmit.co/Critterlinksetup@gmail.com">
-    <label for="id">Device ID (on the device's screen)</label>
+    <label for="id">ID (on the device's screen, or in the app)</label>
     <input id="id" name="Device" placeholder="A4C1-38F2-9B0E" maxlength="17" autocapitalize="characters" required>
     <label for="name">Your name</label>
     <input id="name" name="Name" placeholder="So we know who you are" required maxlength="40">
@@ -109,7 +109,7 @@ if (OWNER_PHONE) {
     if (!check()) return;
     keep();
     const note = $("note").value.trim();
-    const body = "Critterlink unlock please! I'm " + $("name").value.trim() + ", device " + pretty($("id").value) +
+    const body = "Critterlink unlock please! I'm " + $("name").value.trim() + ", ID " + pretty($("id").value) +
       (note ? " (" + note + ")" : "") + ". Code link: " + makerLink();
     location.href = "sms:" + OWNER_PHONE + "?&body=" + encodeURIComponent(body);
   });

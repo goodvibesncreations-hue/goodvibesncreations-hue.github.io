@@ -1,0 +1,422 @@
+import { Engine, Saves, Line, Backup, cellOf, metres } from "./engine.js";
+import { paint, soil } from "./scene.js";
+
+const $ = id => document.getElementById(id), view = $("view"), over = $("over"), tabs = $("tabs");
+const esc = t => String(t).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const keep = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+const EL = ["ember", "moss", "spark", "tide", "void"], STAGE = ["", "Baby", "Teen", "Adult"];
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+let eng, x, saves, line, backup, S = null, tab = "home", seg = "team", friend = -1, picker = null, ask = null, note = "", lockSay = "", restoring = false, installer = null;
+
+// ---- pictures for lists ----
+const pics = new Map(), small = document.createElement("canvas");
+function pic(skin, stage, solid = 0) {
+  const k = skin + "," + stage + "," + solid;
+  if (!pics.has(k)) {
+    // little ones are drawn at their picture's own size too, then trimmed to fit
+    const d = new Uint8ClampedArray(eng.picture(x.draw(skin, stage, 0, 0, stage <= 1 ? 85 : stage === 2 ? 80 : 64, 0, 1, solid, -1)));
+    let l = 191, r = 0, t = 191, b = 0;
+    for (let i = 0; i < 192 * 192; i++) if (d[i * 4 + 3]) { const px = i % 192, py = i / 192 | 0; if (px < l) l = px; if (px > r) r = px; if (py < t) t = py; if (py > b) b = py; }
+    small.width = r - l + 1; small.height = b - t + 1;
+    small.getContext("2d").putImageData(new ImageData(d, 192, 192), -l, -t);
+    pics.set(k, small.toDataURL());
+  }
+  return pics.get(k);
+}
+const img = (c, solid) => `<img class="pic" alt="" src="${pic(c.skin, c.st, solid)}">`;
+const kind = c => `Level ${c.lv} <span class="${EL[c.el]}">${EL[c.el]}</span>${c.sh ? ", shiny" : ""}`;
+const item = (c, act, i, more = "") => `<button class="item" data-act="${act}" data-i="${i}">${img(c)}<span class="grow"><b>${esc(c.n)}</b>${kind(c)}${more}</span></button>`;
+
+// ---- pages ----
+const meter = (t, v, c) => `<div class="meter"><span>${t}</span><div class="bar" style="--c:var(--${c})" role="meter" aria-label="${t}" aria-valuenow="${Math.round(v)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.max(0, Math.min(100, Math.round(v)))}%"></i></div></div>`;
+const minutes = s => s > 90 ? Math.ceil(s / 60) + " min" : s > 45 ? "1 min" : "a moment";
+const EVENT = ["", "Meteor shower tonight: space critters are about", "Christmas: rare critters are out in their hats"];
+
+function installPage() {
+  return `<div class="head"><div><h1>Critterlink</h1><p>Keep it on your Home Screen</p></div></div>
+  <div class="soil low"><p>On an iPhone or iPad, your critters are only safe in the app on your Home Screen. Safari clears pages it hasn't seen for a week.</p>
+  <ol class="stack" style="margin:0;padding-left:22px"><li>Tap Share, at the bottom or top of Safari</li><li>Choose "Add to Home Screen"</li><li>Open Critterlink from there</li></ol>
+  <button class="quiet" data-act="here">Just try it here</button></div>`;
+}
+function lockPage() {
+  if (restoring) return `<div class="head"><div><h1>Bring back my critters</h1></div></div>
+  <div class="soil low"><label for="backIn">Your 16-letter backup code</label><input id="backIn" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABCD-EFGH-JKLM-NPQR" maxlength="24">
+  <p class="small" role="status">${esc(lockSay) || "After this, play on this phone only. Two copies would get mixed up."}</p><button class="main" data-act="restore">Bring them back</button><button class="quiet" data-act="restoreOff">Back</button></div>`;
+  return `<div class="head"><div><h1>Critterlink</h1><p>Almost there: it needs an unlock code</p></div></div>
+  <div class="soil low"><div><p class="dim">This app's ID</p><p class="px" style="font-size:26px;user-select:all;-webkit-user-select:all;font-family:inherit;font-weight:700">${S.id}</p></div>
+  <a class="btn" target="_blank" rel="noopener" href="../unlock.html?id=${S.id}">Ask for a code</a>
+  <div class="row"><input id="codeIn" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" aria-label="6-digit code" style="flex:2"><button class="main" data-act="unlock">Unlock</button></div>
+  <p class="small" role="status">${esc(lockSay) || "It stays unlocked after that."}</p><button class="quiet" data-act="restoreOn">I have a backup code</button></div>`;
+}
+const CRACK = ["Tap the egg", "It's warm", "Something moved", "A crack", "Nearly there"];
+function eggPage() {
+  return `<div class="head"><div><h1>${CRACK[Math.min(4, Math.floor(S.taps / 2.5))]}</h1></div></div><button id="egg" data-act="egg" aria-label="Tap the egg" style="top:${at.ground - 190}px"></button>
+  <div class="soil low"><label for="nameIn">Your name, for friends to see</label><div class="row"><input id="nameIn" maxlength="10" autocomplete="off" value="${esc(S.name)}" style="flex:2"><button data-act="name">Save</button></div></div>`;
+}
+function homePage() {
+  const c = S.lead, w = S.wild;
+  if (w) {
+    const m = w.match > 0 ? "You're strong against it." : w.match < 0 ? "It's strong against you." : "An even match.";
+    return `<div class="head"><div class="side"><h2>${esc(c.n)}</h2><p>Level ${c.lv}</p></div><div class="side right"><h2>${esc(w.c.n)}</h2><p>Level ${w.c.lv}</p></div></div>
+    <div class="soil"><p class="tell">A wild ${w.c.sh ? "shiny " : ""}${w.c.space ? esc(w.c.space) : `<span class="${EL[w.c.el]}">${EL[w.c.el]}</span> critter`} turned up${w.new ? ". New to you!" : "."}<span class="small dim" style="font-weight:400">${m} Win to catch it.</span></p>
+    <div class="row"><button data-act="wleave">Let it be</button>${S.team.length ? `<button data-act="wpick">Choose who</button>` : ""}<button class="main" data-act="wfight" data-i="-1">Battle</button></div></div>`;
+  }
+  const place = S.place ? S.place.name : "", lk = !S.place && !keep.get("clPlace") ? "Look around" : S.look ? "Quiet for " + minutes(S.look) : "Look around";
+  const mood = x.eating() ? "Munching" : S.food < 20 ? "Hungry" : S.joy < 20 ? "Bored" : S.mood > 0 ? "Happy" : S.night ? "Sleepy" : "Content";
+  return `<div class="head"><div><h1>${esc(c.n)}</h1><p>${kind(c)}</p><p>${mood}</p></div><div class="right"><p>${place}</p>${S.place && S.place.visits > 1 ? `<p style="font-weight:400">Visit ${S.place.visits}</p>` : ""}</div></div>
+  <div class="soil"><div class="meters">${meter("Food", S.food, "green")}${meter("Joy", S.joy, "pink")}${meter("Level", 100 * S.xp / S.next, "gold")}</div>
+  ${S.event ? `<p class="small">${EVENT[S.event]}</p>` : ""}
+  <div class="row"><button data-act="feed"${S.food >= 100 ? " disabled" : ""}>Feed</button><button data-act="play">Play</button><button class="main" data-act="look" style="flex:1.7"${S.look ? " disabled" : ""}>${lk}</button></div></div>`;
+}
+const MOVE = ["", "attacks", "guards", "uses its special"];
+function fightPage() {
+  const f = S.fight, show = fx.hp || f.hp, side = (c, k, cls) => `<div class="side ${cls}"><h2>${esc(c.n)}</h2><p>Level ${c.lv} <span class="${EL[c.el]}">${EL[c.el]}</span></p><div class="bar" style="--c:var(--${show[k] * 4 < f.max[k] ? "bad" : "green"})" role="meter" aria-label="${esc(c.n)}'s health" aria-valuenow="${show[k]}" aria-valuemin="0" aria-valuemax="${f.max[k]}"><i style="width:${Math.round(100 * show[k] / f.max[k])}%${cls ? ";margin-left:auto" : ""}"></i></div><div class="pips" aria-label="Energy ${f.en[k]} of 3">${[0, 1, 2].map(i => `<i${i < f.en[k] ? ' class="on"' : ""}></i>`).join("")}</div></div>`;
+  let t, b;
+  if (f.step === 3) {
+    const j = ["Your team and box are full, so it wandered off.", `${esc(f.them.n)} joined your team!`, `${esc(f.them.n)} went to your box.`];
+    t = f.lost ? `${esc(f.who)} has gone. Nobody won.` : f.won ? "You win!" : f.wild ? "It got away this time." : "Good fight. They won this one.";
+    b = `<p>${f.lost ? "" : f.wild && f.won ? j[f.joined] + " " : ""}${f.xp ? "+" + f.xp + " XP" : ""}${f.ranked && !f.lost && f.rank ? `, rank ${f.rank < 0 ? "" : "+"}${f.rank}` : ""}</p><button class="main" data-act="fclose">Done</button>`;
+  } else {
+    t = f.step === 2 ? fx.say || "" : f.step === 1 ? `Waiting for ${esc(f.who)}` : `Round ${f.round}. Pick a move${f.wild ? "" : ", " + Math.max(0, f.left) + " s"}`;
+    const d = f.step === 0 ? "" : " disabled";
+    b = `<div class="row moves"><button data-act="move" data-i="1"${d}>Attack<span>A quick hit</span></button><button data-act="move" data-i="2"${d}>Guard<span>Half damage</span></button><button data-act="move" data-i="3"${d || (f.special ? "" : " disabled")}>Special<span>Uses 2 energy</span></button></div>`;
+  }
+  return `<div class="head">${side(f.me, 0, "")}${side(f.them, 1, "right")}</div><div class="soil low"><p class="tell" role="status">${t}</p>${b}</div>`;
+}
+let dexSeen = "", dexHtml = "";
+function crittersPage() {
+  const n = S.team.length;
+  let b = "";
+  if (seg === "team") b = item(S.lead, "critter", "lead", " (out with you)") + S.team.map((c, i) => item(c, "critter", "t" + i)).join("") + `<p class="dim small" style="margin-top:12px">${n < 5 ? "Beat wild critters to catch them." : "Your team is full. New ones go to the box."}</p>`;
+  if (seg === "box") { const l = eng.json("box_json"); b = l.map((c, i) => item(c, "critter", "b" + i)).join("") || `<p style="padding:20px 0">Your box is empty. It fills up when your team is full, or when you put someone in it.</p>`; }
+  if (seg === "dex") {
+    const k = S.caught + "," + S.seen;
+    if (k !== dexSeen) { dexSeen = k; dexHtml = eng.json("dex_json").map((e, i) => e ? `<div><img class="pic" alt="" src="${pic(i, 3, e.got ? 0 : 1)}"><br>${esc(e.n)}</div>` : `<div><span class="none">?</span></div>`).join(""); }
+    b = `<p class="dim" style="margin-top:14px">${S.caught} caught and ${S.seen} met, out of ${S.all}</p><div class="dex">${dexHtml}</div>`;
+  }
+  return `<div class="page"><h1>Critters</h1><div class="seg" role="tablist">${[["team", "Team"], ["box", "Box" + (S.box ? " " + S.box : "")], ["dex", "Dex"]].map(([k, t]) => `<button role="tab" aria-selected="${seg === k}" data-act="seg" data-i="${k}">${t}</button>`).join("")}</div>${b}</div>`;
+}
+const ago = s => s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + " min ago" : s < 172800 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " days ago";
+const status = f => f.on ? `<span class="dot on"></span>Online` : `<span class="dot"></span>${f.heard ? "Last seen " + ago(f.ago / 1000) : "Not seen yet"}`;
+const lineSay = () => line.state === "off" ? "Can't reach the internet right now." : line.state === "locked" ? "The server didn't accept this app. Unlock it again in More." : "";
+function friendsPage() {
+  const f = S.friends[friend];
+  if (f) {
+    const l = eng.json("chat_json", friend), can = f.on && f.can === 1 && !f.busy, when = t => new Date(Date.UTC(2026, 0, 1) + t * 1000).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+    return `<div class="page talk"><button class="back" data-act="friend" data-i="-1">All friends</button><div class="row" style="align-items:center">${f.c ? img(f.c).replace('class="pic"', 'class="pic" style="flex:none"') : ""}<div><h1>${esc(f.n)}</h1><p>${status(f)}</p>${f.c ? `<p class="dim small">With ${esc(f.c.n)}, level ${f.c.lv}</p>` : ""}</div></div>
+    <div class="row" style="margin-top:12px"><button class="main" data-act="battle"${can ? "" : " disabled"}>Battle</button><button data-act="trade"${can && S.team.length ? "" : " disabled"}>Trade or gift</button></div>
+    ${f.busy ? `<p class="small" style="margin-top:8px">A trade is still finishing. It completes when you're both online.</p>` : !f.on ? `<p class="small dim" style="margin-top:8px">You can battle and trade when they're online too. Messages wait for them.</p>` : ""}
+    <div class="log">${l.map(m => `<p${m.me ? ' class="me"' : ""}>${esc(m.t)}<span>${m.wait ? "Sending" : when(m.at)}</span></p>`).join("")}</div></div>`;
+  }
+  const h = S.code ? Math.max(1, Math.round(S.codeLeft / 3600)) : 0;
+  return `<div class="page"><h1>Friends</h1>${lineSay() ? `<p style="margin-bottom:8px">${lineSay()}</p>` : ""}${S.friends.map(f => `<button class="item" data-act="friend" data-i="${f.i}">${f.c ? img(f.c) : ""}<span class="grow"><b>${esc(f.n)}</b>${status(f)}</span>${f.unread ? `<span class="count" aria-label="${f.unread} new messages">${f.unread}</span>` : ""}</button>`).join("") || `<p>Link up with someone who has the app or the watch, then you can chat, battle and trade from anywhere.</p>`}
+  <h2>Add a friend</h2>${S.code ? `<p>Give this code to one friend. It works once, for ${h} more ${h === 1 ? "hour" : "hours"}.</p><p class="code" style="margin:6px 0 10px">${S.code}</p><div class="row">${navigator.share ? `<button data-act="share">Send it</button>` : `<button data-act="copy" data-i="${S.code}">Copy it</button>`}<button data-act="newcode">Make a new one</button></div>` : `<button data-act="makecode" style="width:100%">Make a code for a friend</button>`}
+  <form id="linkForm" style="margin-top:18px"><label for="linkIn">Or type a friend's code</label><div class="row" style="margin-top:6px"><input id="linkIn" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="14" placeholder="BCD-FGH-JKL" style="flex:2"><button class="main">Link</button></div></form>
+  <p class="small" role="status" style="margin-top:8px;min-height:22px">${esc(note)}</p>
+  <p class="dim small">On a watch, codes are in Tools, then ONLINE, then LINK.</p></div>`;
+}
+function morePage() {
+  const at = +keep.get("clBackupAt"), gps = keep.get("clPlace");
+  return `<div class="page"><h1>More</h1>
+  <label for="nameIn">Your name</label><div class="row" style="margin-top:6px"><input id="nameIn" maxlength="10" autocomplete="off" value="${esc(S.name)}" style="flex:2"><button data-act="name">Save</button></div>
+  <h2>Backup code</h2><p>If you change or lose this phone, this code brings everything back. Write it down, and don't share it.</p>
+  ${ask === "code" ? `<p class="code" style="margin:8px 0">${backup.code()}</p>` : ""}
+  <div class="row" style="margin-top:8px">${ask === "code" ? `<button data-act="copy" data-i="${backup.code()}">Copy it</button>` : `<button data-act="showcode">Show my code</button>`}<button data-act="backup">Back up now</button></div>
+  <p class="small dim" role="status" style="margin-top:8px">${note ? esc(note) : at ? "Last backup " + ago((Date.now() - at) / 1000) + ". It also happens by itself." : "Not backed up yet."}</p>
+  <h2>Where you are</h2><p>${gps === "gps" ? "New places give new critters. Your location stays on this phone, and it's saved only as a scrambled number." : "Critterlink isn't using your location, so you're always in the same place."}</p>
+  <button data-act="${gps === "gps" ? "gpsoff" : "gpson"}" style="margin-top:8px;width:100%">${gps === "gps" ? "Stop using my location" : "Use my location"}</button>
+  <h2>Record</h2><p>${S.wins} won and ${S.losses} lost against friends. ${S.tier[0] + S.tier.slice(1).toLowerCase()} rank, ${S.rank} points.</p>
+  ${installer ? `<button class="main" data-act="install" style="margin-top:20px;width:100%">Add to Home Screen</button>` : ""}
+  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
+  <button class="quiet" data-act="restoreOn" style="padding-left:0">Bring back critters from a backup code</button></div>`;
+}
+
+// ---- things that come up over the page ----
+const sheet = (t, b) => `<div><h2 id="overTitle">${t}</h2>${b}</div>`;
+function overlay() {
+  const w = S.with;
+  if (picker) return sheet(picker.title, `<div>${picker.lead ? item(S.lead, "pick", -1) : ""}${S.team.map((c, i) => item(c, "pick", i)).join("")}</div><button class="quiet" data-act="unpick">Back</button>`);
+  if (w && !S.fight) {
+    const n = esc(w.n), no = t => `<button data-act="no">${t}</button>`;
+    if (w.stage === 1) return sheet(w.gift ? `Offering ${n} a gift` : w.trade ? `Offering ${n} a trade` : `Asking ${n} to battle`, `<div class="swap"><div>${img(w.mine)}<br>${esc(w.mine.n)}</div></div><p>Waiting for their answer.</p>${no("Never mind")}`);
+    if (w.stage === 2) return sheet(`${n} wants to battle`, `<div class="swap"><div>${img(w.theirs)}<br>${esc(w.theirs.n)}<br>${kind(w.theirs)}</div></div><button class="main" data-act="accept">Fight</button>${no("Not now")}`);
+    if (w.stage === 3) return sheet("Getting ready", `<p>Waiting for ${n}.</p>${no("Leave")}`);
+    if (w.stage === 4) return w.gift ? sheet(`${n} has a gift for you`, `<div class="swap"><div>${img(w.theirs)}<br>${esc(w.theirs.n)}<br>${kind(w.theirs)}</div></div><button class="main" data-act="yes">Keep it</button>${no("No thanks")}`)
+      : sheet(`${n} offers you ${esc(w.theirs.n)}`, `<div class="swap"><div>${img(w.theirs)}<br>${kind(w.theirs)}</div></div><p>Who would you give for it?</p><div>${S.team.map((c, i) => item(c, "give", i)).join("")}</div>${no("No thanks")}`);
+    if (w.stage === 5) return sheet(`Trade with ${n}?`, `<div class="swap"><div>You give<br>${img(w.mine)}<br>${esc(w.mine.n)}<br>${kind(w.mine)}</div><div>You get<br>${img(w.theirs)}<br>${esc(w.theirs.n)}<br>${kind(w.theirs)}</div></div><button class="main" data-act="yes">Trade</button>${no("Keep mine")}`);
+    if (w.stage === 6) return sheet("Offer sent", `<p>Waiting for ${n} to agree.</p>${no("Cancel")}`);
+    if (w.stage === 7) return sheet(w.gift ? "Passing it over" : "Swapping", `<p>One moment. If someone's signal drops, it finishes later by itself.</p>`);
+    if (w.stage === 8) return sheet(esc(w.say[0]), `${w.ok && w.theirs && !(w.gift && w.maker) ? `<div class="swap"><div>${img(w.theirs)}</div></div>` : ""}${w.say[1] ? `<p>${esc(w.say[1])}</p>` : ""}<button class="main" data-act="yes">OK</button>`);
+  }
+  if (S.link === 6) return sheet(`${esc(S.linkName)} typed your code`, `<p>Is that who you gave it to? You'll be able to chat, battle and trade.</p><button class="main" data-act="linkyes">Yes, link us</button><button data-act="linkno">No</button>`);
+  if (S.link === 2) return sheet(`This is ${esc(S.linkName)}'s code`, `<p>Link with them? They get asked too.</p><button class="main" data-act="linkyes">Link</button><button data-act="linkno">Cancel</button>`);
+  if (ask === "where") return sheet("Where are you?", `<p>Critters live in real places. With your location on, every few streets is somewhere new, with its own critters.</p><p class="small">Your location never leaves this phone, and it's saved only as a scrambled number.</p><button class="main" data-act="gpson">Use my location</button><button data-act="gpsno">Stay in one place</button>`);
+  if (ask && ask.give !== undefined) { const c = S.team[ask.give]; return sheet(`Offer ${esc(c.n)}`, `<div class="swap"><div>${img(c)}<br>${kind(c)}</div></div><button class="main" data-act="offer" data-i="0">Trade for one of theirs</button><button data-act="offer" data-i="1">Give as a gift</button><button class="quiet" data-act="close">Back</button>`); }
+  if (ask && ask.c) {
+    const c = ask.c, k = ask.k, i = +k.slice(1), max = Math.max(c.hp || 0, c.atk || 0, c.def || 0, c.spd || 0, 60);
+    let b = "";
+    if (k[0] === "t") b = `<button class="main" data-act="lead" data-i="${i}">Take out with you</button><button data-act="tobox" data-i="${i}">Put in the box</button>`;
+    if (k[0] === "b") b = `<button class="main" data-act="toteam" data-i="${i}"${S.team.length >= 5 ? " disabled" : ""}>${S.team.length >= 5 ? "Your team is full" : "Bring to the team"}</button>${ask.sure ? `<button data-act="letgo" data-i="${i}">Yes, let ${esc(c.n)} go for good</button>` : `<button class="quiet" data-act="sure">Let it go</button>`}`;
+    return sheet(esc(c.n), `<div class="swap"><div>${img(c)}<br>${STAGE[c.st] || "Adult"}, ${kind(c).toLowerCase()}${c.space ? "<br>" + esc(c.space) : ""}</div></div>${c.hp ? `<div class="meters">${meter("Health", 100 * c.hp / max, "green")}${meter("Attack", 100 * c.atk / max, "ember")}${meter("Guard", 100 * c.def / max, "tide")}${meter("Speed", 100 * c.spd / max, "gold")}</div>` : ""}${b}<button class="quiet" data-act="close">Close</button>`);
+  }
+  return "";
+}
+
+// ---- drawing pages: only what changed, and never under a finger ----
+const ICON = { home: "M4 11h2V9h2V7h2V5h4v2h2v2h2v2h2v9h-7v-6h-2v6H4z", critters: "M9 11h6v2h2v2h1v4h-3v1H9v-1H6v-4h1v-2h2zM4 9h3v4H4zM17 9h3v4h-3zM8 4h3v5H8zM13 4h3v5h-3z", friends: "M6 5h5v5H6zM14 7h4v4h-4zM4 12h9v7H4zM14 13h6v6h-6z", more: "M4 5h16v3H4zM4 11h16v3H4zM4 17h16v3H4z" };
+let last = {}, held = false, holdTimer = 0;
+function put(el, k, html) { if (last[k] === html) return false; last[k] = html; const f = el.contains(document.activeElement) ? document.activeElement : null, key = f && f.dataset.act ? `[data-act="${f.dataset.act}"]${f.dataset.i !== undefined ? `[data-i="${f.dataset.i}"]` : ""}` : null; el.innerHTML = html; if (key) el.querySelector(key)?.focus({ preventScroll: true }); return true; }
+function mode() { return !S ? "" : apple && !installed && !keep.get("clHere") && S.egg && !S.taps ? "install" : restoring || !line.ticket ? "lock" : S.egg ? "egg" : S.fight ? "fight" : tab; }
+let pageKey = "";
+function render() {
+  S = eng.state();
+  S.news.forEach(n => { const f = tab === "friends" && !S.fight && S.friends[friend]; if (!f || !n.startsWith(f.n + ": ")) toast(n); });
+  if (saves.failed && !render.told) { render.told = true; toast("This phone couldn't save. Free up some space, or you may lose progress."); }
+  if (friend >= 0 && !S.friends[friend]) friend = -1;
+  const m = mode(), key = m + seg + friend;
+  if (held) return;
+  const typing = document.activeElement?.tagName === "INPUT" && view.contains(document.activeElement) && key === pageKey;
+  view.className = ["install", "lock", "egg", "home", "fight"].includes(m) ? "scene" : "";
+  if (!typing) {
+    const page = view.querySelector(".page"), top = key === pageKey && page ? page.scrollTop : 0, log = view.querySelector(".log"), low = !log || log.scrollHeight - log.scrollTop - log.clientHeight < 60 || key !== pageKey;
+    if (put(view, "view", { install: installPage, lock: lockPage, egg: eggPage, home: homePage, fight: fightPage, critters: crittersPage, friends: friendsPage, more: morePage }[m]())) {
+      if (top && view.querySelector(".page")) view.querySelector(".page").scrollTop = top;
+      const l = view.querySelector(".log"); if (l && low) l.scrollTop = l.scrollHeight;
+    }
+  }
+  pageKey = key;
+  if (m === "friends" && friend >= 0 && S.friends[friend].unread && !document.hidden) x.chat_read(friend);
+  $("chatbar").hidden = !(m === "friends" && friend >= 0);
+  const bar = ["home", "critters", "friends", "more"].includes(m);
+  tabs.hidden = !bar;
+  tabs.style.background = m === "home" ? "none" : "";
+  if (bar) put(tabs, "tabs", [["home", "Home"], ["critters", "Critters"], ["friends", "Friends"], ["more", "More"]].map(([k, t]) => `<button data-act="tab" data-i="${k}"${m === k ? ' aria-current="page"' : ""}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" shape-rendering="crispEdges"><path d="${ICON[k]}"/></svg>${t}${k === "friends" && S.unread ? `<span class="count">${S.unread}</span>` : ""}</button>`).join(""));
+  const o = m === "install" || m === "lock" || m === "egg" ? "" : overlay(), was = over.hidden;
+  put(over, "over", o);
+  over.hidden = !o;
+  if (was && o) (over.querySelector(".main") || over.querySelector("button"))?.focus({ preventScroll: true });
+  view.inert = tabs.inert = !!o;
+}
+let toasts = [], toastOn = 0;
+function toast(t) { toasts.push(t); if (!toastOn) nextToast(); }
+function nextToast() { const t = toasts.shift(), el = $("toast"); clearTimeout(toastOn); if (!t) { toastOn = 0; el.className = ""; return; } el.textContent = t; el.className = "on"; toastOn = setTimeout(nextToast, 2600); }
+
+// ---- the landscape and who's standing in it ----
+const scene = $("scene"), stage = $("stage"), actor = document.createElement("canvas");
+actor.width = actor.height = 192;
+const safeBottom = () => tabs.hidden ? parseFloat(getComputedStyle(tabs).paddingBottom) || 0 : 0;
+const at = { lay: "", W: 0, H: 0, ground: 0, key: "", stars: [] };
+function layout() {
+  const r = $("app").getBoundingClientRect();
+  const probe = tabs.hidden ? 60 : tabs.offsetHeight || 60;
+  at.W = r.width; at.H = r.height;
+  const m = mode(), low = { install: 306, lock: restoring ? 290 : 322, egg: 190 }[m];  // how much soil the controls need
+  at.lay = m + restoring;
+  at.ground = Math.round((r.height - (low ? low + safeBottom() : probe + 176) - 68) / 4) * 4;
+  scene.width = Math.ceil(r.width / 4); scene.height = Math.ceil(r.height / 4);
+  stage.width = Math.ceil(r.width / 2); stage.height = Math.ceil(r.height / 2);
+  at.key = "";
+}
+const fx = { turn: -1, acts: null, i: 0, from: 0, hp: null, say: "" };
+function put1(p, cx, bottom) {  // the creature the core just drew, standing here (in stage pixels)
+  actor.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(eng.picture(p)), 192, 192), 0, 0);
+  stage.getContext("2d").drawImage(actor, Math.round(cx - 96), Math.round(bottom - 176));
+}
+const ACT = 1250;
+function fightDraw(t, by) {
+  const f = S.fight, g = stage.getContext("2d");
+  if (f.turn !== fx.turn) { fx.turn = f.turn; if (f.step === 2) { fx.acts = f.acts; fx.i = 0; fx.from = t; } else fx.acts = null; }
+  let a = null, dt = 0, end = false;
+  if (fx.acts) {
+    dt = t - fx.from; fx.i = Math.floor(dt / ACT); dt %= ACT;
+    if (fx.i < fx.acts.length) a = fx.acts[fx.i]; else { end = true; if (!f.over || t - fx.from > ACT * fx.acts.length + 1100) { fx.acts = null; fx.hp = null; x.shown(); render(); return; } }
+  }
+  const before = fx.i > 0 && fx.acts ? fx.acts[Math.min(fx.i, fx.acts.length) - 1].hp : null;
+  if (fx.acts) {
+    const landed = a && dt > 330;
+    fx.hp = landed ? a.hp : before || startHp;
+    if (a) {
+      const who = a.by ? f.them : f.me, d = a.f & 1 ? " It missed!" : ` ${a.dmg}${a.f & 2 ? ", a perfect hit" : ""}${a.f & 4 ? ", super strong" : a.f & 8 ? ", not very strong" : ""}${a.f & 16 ? ", blocked" : ""}.`;
+      fx.say = esc(who.n) + " " + MOVE[a.m] + "." + (landed ? d : "");
+    } else fx.say = fx.acts.length ? fx.say : "You both guard.";
+  } else { fx.hp = null; startHp = f.hp; }
+  const lost = f.over || f.step === 3 ? (f.hp[0] <= 0 ? 0 : f.hp[1] <= 0 ? 1 : -1) : -1;
+  [f.me, f.them].forEach((c, k) => {
+    const dir = k ? -1 : 1; let pose = 1, pt = t + k * 900, burst = -1;
+    if (a && a.by === k) { pose = 4; pt = Math.min(dt, 639); }
+    if (a && a.by !== k && dt > 330) { const u = dt - 330; if (a.f & 1) { if (u < 460) { pose = 6; pt = u; } } else if (u < 520) { pose = 5; pt = u; if (a.m === 3) burst = (k ? f.me : f.them).el; } else if (a.m === 3 && u < 690) { pose = 5; pt = u; burst = (k ? f.me : f.them).el; } }
+    if (lost === k && (end || f.step === 3)) { pose = 7; pt = end ? t - fx.from - ACT * fx.acts.length : 5000; }
+    if (calm.matches && pose === 1) { pose = 1; pt = 1500; }
+    put1(x.draw(c.skin, c.st, pose, pt, 96, 0, dir, 0, burst), stage.width * (k ? .74 : .26), by + (k ? 1 : 8));
+  });
+}
+let startHp = null;
+let drawn = 0;
+function frame(t) {
+  requestAnimationFrame(frame);
+  if (!S || document.hidden) return;
+  const m = mode(), on = ["install", "lock", "egg", "home", "fight"].includes(m);
+  stage.style.visibility = scene.style.visibility = on ? "" : "hidden";
+  if (!on || t - drawn < (calm.matches && m !== "fight" ? 500 : 45)) return;
+  drawn = t;
+  if (at.lay !== m + restoring) { layout(); render(); }
+  const biome = S.place ? S.place.biome : 0, min = +(debug.get("min") || S.min), bi = +(debug.get("biome") || biome), key = [bi, Math.floor(min / 10), at.W, at.H].join();
+  if (key !== at.key) {
+    const p = paint(scene, bi, min, at.ground / 4);
+    at.key = key; at.stars = p.stars;
+    document.documentElement.style.setProperty("--soil", p.soil);
+  }
+  const g = stage.getContext("2d"), W = stage.width, by = at.ground / 2 + 14;
+  g.clearRect(0, 0, W, stage.height);
+  if (!calm.matches) at.stars.forEach(([sx, sy], i) => { if (Math.floor(t / 700 + i * 1.7) % 5 === 0) { g.fillStyle = "#fff"; g.fillRect(sx * 2 - 2, sy * 2, 6, 2); g.fillRect(sx * 2, sy * 2 - 2, 2, 6); } });
+  if (S.event === 1 && !calm.matches) for (let i = 0; i < 2; i++) { const u = (t / 1600 + i * .5) % 1, k = Math.floor(t / 1600 + i * .5); if (u < .4) { const sx = (k * 73 + i * 40) % W + 40 - u * 160, sy = 10 + (k * 31) % 50 + u * 110; for (let j = 0; j < 8; j++) { g.fillStyle = `rgba(255,236,170,${.9 - j * .11})`; g.fillRect(Math.round(sx + j * 3), Math.round(sy - j * 2), 2, 2); } } }
+  if (S.event === 2 && !calm.matches) { g.fillStyle = "rgba(255,255,255,.85)"; for (let i = 0; i < 26; i++) { const sy = (t / (45 + i % 5 * 9) + i * 37) % (at.ground / 2 + 10); g.fillRect(Math.round((i * 53 + 8 * Math.sin(t / 900 + i)) % W), Math.round(sy), 2, 2); } }
+  if (m === "install" || m === "lock" || m === "egg") { const w = wobble && t - wobble < 420 ? Math.round(5 * Math.sin((t - wobble) / 38) * (1 - (t - wobble) / 420)) : 0; put1(x.draw_egg(S.dna, S.taps, w), W / 2, by + 6); return; }
+  if (m === "fight") { fightDraw(t, by); return; }
+  const c = S.lead, w = S.wild;
+  if (w) { put1(x.draw(c.skin, c.st, 1, calm.matches ? 1500 : t, 96, 0, 1, 0, -1), W * .26, by + 8); put1(x.draw(w.c.skin, w.c.st, 1, calm.matches ? 1500 : t + 900, 96, 0, -1, 0, -1), W * .74, by + 1); return; }
+  const ev = x.evolving(), eat = x.eating();
+  let pose = 1, pt = calm.matches ? 1500 : t, mood = S.mood;
+  if (ev) { pose = 8; pt = ev % 10000 - 1; mood = Math.floor(ev / 10000) || 1; }
+  else if (eat) { pose = 3; pt = eat - 1; }
+  else if (hop && t - hop < 1600) mood = 1;
+  else if (S.night && t - touched > 30000) pose = 2;
+  put1(x.draw(c.skin, c.st, pose, pt, 128, mood, 1, 0, -1), W / 2, by + 6);
+}
+let wobble = 0, hop = 0, touched = 0;
+const debug = new URLSearchParams(location.hostname === "localhost" ? location.hash.slice(1) : "");  // for tests only
+
+// ---- where you are ----
+let spot = null, watching = null, salt;
+async function moved(p) {
+  const now = { lat: p.coords.latitude, lon: p.coords.longitude };
+  if (p.coords.accuracy > 1500) return;
+  if (spot && metres(spot, now) < 240) return;  // still about here
+  spot = await cellOf(now.lat, now.lon, salt);
+  x.arrive(spot.cell);
+  render();
+}
+function whereOn() {
+  if (keep.get("clPlace") !== "gps") { if (keep.get("clPlace") === "none") x.arrive(0); return; }
+  if (watching !== null || !navigator.geolocation) return;
+  watching = navigator.geolocation.watchPosition(moved, e => {
+    if (e.code === 1) { keep.set("clPlace", "none"); whereOff(); x.arrive(0); toast("Location is off for Critterlink, so you're staying in one place."); render(); }
+    else if (!S.place) x.arrive(0);
+  }, { enableHighAccuracy: false, maximumAge: 60000, timeout: 30000 });
+}
+function whereOff() { if (watching !== null) navigator.geolocation.clearWatch(watching); watching = null; spot = null; }
+
+// ---- what buttons do ----
+const pickOne = (title, lead, go) => { picker = { title, lead, go }; };
+const LINKSAY = { 1: "Looking for that code", 4: "No such code. Check the letters, or ask for a new one.", 5: "That code has been used, or it's too old." };
+const val = id => $(id)?.value.trim() || "";
+const acts = {
+  here() { keep.set("clHere", "1"); },
+  restoreOn() { restoring = true; lockSay = ""; }, restoreOff() { restoring = false; lockSay = ""; },
+  async unlock() {
+    const c = val("codeIn").replace(/\D/g, "");
+    if (c.length !== 6) { lockSay = "The code has 6 digits."; return; }
+    lockSay = "Checking";
+    render();
+    const r = await line.unlock(c);
+    lockSay = { ok: "", code: "That isn't this app's code. Check the ID you sent.", wait: "Too many wrong tries. Wait an hour.", net: "Couldn't reach the server. Try again in a minute." }[r];
+    if (r === "ok") { saves.s.setItem("cl.ticket", btoa(line.ticket)); toast("Unlocked!"); }
+  },
+  async restore() {
+    lockSay = "Looking for your backup"; const t = val("backIn");
+    render();
+    const r = await backup.restore(t);
+    if (r === "ok") { gone = true; location.reload(); return; }
+    lockSay = { code: "The code has 16 letters and numbers.", none: "No backup matches that code.", wait: "Too many wrong tries. Wait an hour.", net: "Couldn't reach the server. Try again in a minute." }[r];
+  },
+  egg() { wobble = performance.now(); navigator.vibrate?.(20); if (x.egg_tap()) { hop = performance.now(); x.set_name(eng.give(val("nameIn") || S.name)); S = eng.state(); toast(`${S.lead.n} hatched!`); } },
+  name() { const n = val("nameIn"); if (n) { x.set_name(eng.give(n)); toast("Name saved"); document.activeElement?.blur(); } },
+  tab(i) { tab = i; friend = -1; note = ""; ask = null; }, seg(i) { seg = i; },
+  feed() { if (!x.feed()) toast(`${S.lead.n} is full`); },
+  play() { if (x.play()) hop = performance.now(); else if (S.food < 5) toast(`${S.lead.n} is too hungry to play`); },
+  look() {
+    if (!S.place) { if (keep.get("clPlace")) { toast("Finding out where you are"); whereOn(); } else ask = "where"; return; }
+    if (!x.look()) toast("Nothing yet");
+  },
+  gpson() { keep.set("clPlace", "gps"); ask = null; whereOn(); }, gpsno() { keep.set("clPlace", "none"); ask = null; whereOn(); }, gpsoff() { whereOff(); keep.set("clPlace", "none"); x.arrive(0); },
+  wfight(i) { x.wild_fight(+i); }, wpick() { pickOne("Who goes?", true, i => x.wild_fight(i)); }, wleave() { x.wild_leave(); },
+  move(i) { x.move(+i); }, fclose() { x.fight_close(); },
+  critter(k) { const c = k === "lead" ? S.lead : k[0] === "t" ? S.team[+k.slice(1)] : eng.json("box_json")[+k.slice(1)]; ask = { k, c }; },
+  close() { ask = null; }, sure() { ask.sure = true; },
+  lead(i) { x.lead(+i); ask = null; toast(`${eng.state().lead.n} is out with you now`); }, tobox(i) { if (S.box >= 60) toast("Your box is full"); x.to_box(+i); ask = null; }, toteam(i) { x.to_team(+i); ask = null; }, letgo(i) { x.let_go(+i); ask = null; },
+  friend(i) { friend = +i; note = ""; },
+  battle() { pickOne("Who goes?", true, i => { if (!x.ask_battle(friend, i)) toast("Not right now"); }); },
+  trade() { pickOne("Who would you give?", false, i => { ask = { give: i }; }); },
+  pick(i) { const p = picker; picker = null; p.go(+i); },
+  unpick() { picker = null; }, offer(g) { const r = x.ask_trade(friend, ask.give, +g); ask = null; if (r === 2) toast("Another trade is still finishing"); if (r === 3) toast("Your team and box are full"); },
+  yes() { x.answer(1, -1); }, no() { x.answer(0, 0); }, give(i) { x.answer(1, +i); }, accept() { pickOne("Who goes?", true, i => x.answer(1, i)); },
+  makecode() { x.code_make(0); }, newcode() { x.code_make(1); toast("New code made. The old one stops working."); },
+  share() { navigator.share({ text: `Link with me on Critterlink! My code is ${S.code} (works once, today). App: ${location.href.split("#")[0]}` }).catch(() => {}); },
+  async copy(t) { try { await navigator.clipboard.writeText(t); toast("Copied"); } catch (e) { toast("Couldn't copy. Press and hold the code instead."); } },
+  linkyes() { x.code_answer(1); note = ""; }, linkno() { x.code_answer(0); note = ""; },
+  showcode() { ask = "code"; }, async backup() { note = "Backing up"; render(); note = await backup.save() ? "Backed up." : "Couldn't back up. Check your internet."; },
+  async install() { installer.prompt(); installer = null; },
+};
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-act]");
+  if (!b || b.disabled) return;
+  held = false;
+  touched = performance.now();
+  await acts[b.dataset.act](b.dataset.i);
+  render();
+});
+document.addEventListener("pointerdown", () => { held = true; clearTimeout(holdTimer); holdTimer = setTimeout(() => { held = false; }, 1500); }, true);
+for (const k of ["pointerup", "pointercancel"]) document.addEventListener(k, () => { clearTimeout(holdTimer); holdTimer = setTimeout(() => { held = false; }, 60); }, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !over.hidden) { over.querySelector("[data-act=close],[data-act=unpick]")?.click(); } });
+document.addEventListener("submit", e => {
+  e.preventDefault();
+  if (e.target.id === "chatbar") { const t = val("chatText"); if (t) { x.chat_say(friend, eng.give(t.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"'))); $("chatText").value = ""; } }
+  if (e.target.id === "linkForm") { const r = x.code_type(eng.give(val("linkIn"))); note = r === 0 ? "A code has 9 letters, like BCD-FGH-JKL." : r === 2 ? "That's your own code." : LINKSAY[1]; document.activeElement?.blur(); }
+  render();
+});
+
+// ---- coming and going ----
+let gone = false, savedAt = Date.now();
+function beat() {
+  if (gone) return;
+  x.tick();
+  line.turn(eng.now());
+  render();
+  if (S.link === 4 || S.link === 5) { note = LINKSAY[S.link]; toast(note); }
+  if (!S.link && note === LINKSAY[1]) note = "";
+  if (line.state === "locked" && line.ticket) { line.ticket = ""; line.state = "idle"; saves.s.removeItem("cl.ticket"); lockSay = "Please unlock the app again."; }
+  if (!S.egg && line.ticket && (Date.now() - savedAt > (saves.touched ? 120000 : 1800000))) { savedAt = Date.now(); backup.save(); }
+}
+async function main() {
+  saves = new Saves(localStorage);
+  salt = saves.get("salt");
+  if (!salt) { salt = crypto.getRandomValues(new Uint8Array(16)); saves.put("salt", salt); }
+  const t0 = Date.now() - 1000;
+  eng = await new Engine(saves, { now: () => Date.now() - t0 }).start(await (await fetch("game.wasm")).arrayBuffer());
+  x = eng.x;
+  const had = saves.get("ticket");
+  line = new Line(eng, keep.get("clServer") || "", had ? new TextDecoder().decode(had) : "");
+  backup = new Backup(line, saves);
+  fetch("../board.txt", { cache: "no-cache" }).then(r => r.ok ? r.text() : "").then(t => { t = t.trim(); if (/^https:\/\//.test(t) || debug.get("server")) { line.server = debug.get("server") || t; keep.set("clServer", line.server); } }).catch(() => {});
+  S = eng.state();
+  layout(); render(); layout();
+  addEventListener("resize", () => { if (document.activeElement?.tagName !== "INPUT") layout(); });
+  if (!S.egg) whereOn();
+  setInterval(beat, 250);
+  requestAnimationFrame(frame);
+  document.addEventListener("visibilitychange", () => {
+    if (gone) return;
+    if (document.hidden) { x.tick(); line.leaving(); if (saves.touched && !S.egg && Date.now() - savedAt > 60000) { savedAt = Date.now(); backup.save(); } if (watching !== null) { navigator.geolocation.clearWatch(watching); watching = null; } }
+    else if (!S.egg) whereOn();
+  });
+  navigator.storage?.persist?.();
+}
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installer = e; });
+if ("serviceWorker" in navigator && !debug.get("nosw")) navigator.serviceWorker.register("sw.js").catch(() => {});
+const stuck = (t, m) => { view.className = ""; view.innerHTML = `<div class="page" style="bottom:0"><h1>${t}</h1><p>${m}</p></div>`; };
+// One copy at a time: two would each think they have your critters.
+const go = () => main().catch(e => { console.error(e); stuck("Critterlink couldn't start", "Close it and open it again. If your browser is in private mode, use a normal window, because the game has to save."); });
+const claim = left => navigator.locks.request("critterlink", { ifAvailable: true }, l => { if (!l && left) { setTimeout(claim, 500, left - 1); return; } if (!l) { stuck("Already open", "Critterlink is open in another tab or window. Use that one, or close it and reload this page."); return; } go(); return new Promise(() => {}); });
+if (navigator.locks) claim(4); else go();  // (a page that's just closing lets go in a moment)
