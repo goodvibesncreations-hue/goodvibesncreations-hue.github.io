@@ -2,7 +2,7 @@ import { Engine, Saves, Line, Backup } from "./engine.js";
 import { paint } from "./scene.js";
 import { Sound } from "./sound.js";
 import { World, person, dressed, thing, fits, furnPic, LANDS, LOOKS } from "./world.js";
-import { FURN, FORSALE, ROOMS, LOCKED, PALSAYS, NELLSAYS, PAGES } from "./rooms.js";
+import { FURN, FORSALE, ROOMS, OWN, CAP, LOCKED, PALSAYS, NELLSAYS, PAGES } from "./rooms.js";
 import { ITEMS, BERRIES, OUTFITS, JOBS, CHEST } from "./jobs.js";
 
 const $ = id => document.getElementById(id), view = $("view"), over = $("over"), tabs = $("tabs");
@@ -178,7 +178,7 @@ function overlay() {
     const c = ask.c, k = ask.k, i = +k.slice(1), max = Math.max(c.hp || 0, c.atk || 0, c.def || 0, c.spd || 0, 60);
     let b = "";
     if (k[0] === "t") b = `<button class="main" data-act="lead" data-i="${i}">Take out with you</button><button data-act="tobox" data-i="${i}">Put in the box</button>`;
-    if (k[0] === "b") b = `<button class="main" data-act="toteam" data-i="${i}"${S.team.length >= 5 ? " disabled" : ""}>${S.team.length >= 5 ? "Your team is full" : "Bring to the team"}</button>${ask.sure ? `<button data-act="letgo" data-i="${i}">Yes, let ${esc(c.n)} go for good</button>` : `<button class="quiet" data-act="sure">Let it go</button>`}`;
+    if (k[0] === "b") b = `<div><p>Lives in ${lives(c.d) ? WHERE[lives(c.d)].toLowerCase() : "the box: your rooms are full"}</p><div class="row" style="margin-top:8px">${[["home", "House"], ["den", "Critter room"], ["yard", "Yard"]].map(([id, t]) => `<button data-act="livein" data-i="${id}" aria-pressed="${lives(c.d) === id}"${lives(c.d) === id ? " disabled" : ""}>${t}</button>`).join("")}</div></div>` + `<button class="main" data-act="toteam" data-i="${i}"${S.team.length >= 5 ? " disabled" : ""}>${S.team.length >= 5 ? "Your team is full" : "Bring to the team"}</button>${ask.sure ? `<button data-act="letgo" data-i="${i}">Yes, let ${esc(c.n)} go for good</button>` : `<button class="quiet" data-act="sure">Let it go</button>`}`;
     return sheet(esc(c.n), `<div class="swap"><div>${img(c)}<br>${STAGE[c.st] || "Adult"}, ${kind(c).toLowerCase()}${c.space ? "<br>" + esc(c.space) : ""}</div></div>${c.hp ? `<div class="meters">${meter("Health", 100 * c.hp / max, "green")}${meter("Attack", 100 * c.atk / max, "ember")}${meter("Guard", 100 * c.def / max, "tide")}${meter("Speed", 100 * c.spd / max, "gold")}</div>` : ""}${b}<button class="quiet" data-act="close">Close</button>`);
   }
   return "";
@@ -194,7 +194,7 @@ function tune(m) {
   if (m === "install" || m === "lock" || m === "egg" || !world) return "egg";
   if (m === "wild") return "battle";
   if (m === "fight") return S.fight.step === 3 ? null : duel && duel.keeper !== undefined ? "keeper" : "battle";
-  if (world.s.in) return world.s.in === "home" && world.s.home.tune || "village";
+  if (world.s.in) return OWN.includes(world.s.in) && world.s.home.tune || "village";
   if (world.s.far) return "far";
   return Math.hypot(world.s.x - 60, world.s.y - 50) < 11 ? "village" : TUNES[S.place ? S.place.biome : 0];
 }
@@ -328,7 +328,7 @@ function frame(t) {
     if (t - drawn < 24) return;
     drawn = t;
     world.draw(t, +(debug.get("min") || S.min), { calm: calm.matches, pet: walker, partner });
-    const a = world.facing(), b = $("actBtn"), w = a ? { folk: "Talk", friend: "Talk", stone: "Look", sign: "Read", gate: "Look", fire: "Warm up", bush: a.q && ripe(a.q) ? "Pick" : "Look", chest: a.q && world.s.got[a.q.id] ? "Look" : "Open", door: a.id ? "Go in" : "Knock", pal: "Say hi", furn: a.q && a.q[0] === "book" ? "Read" : a.q && world.s.in === "home" && ["bed", "radio", "snacks", "scope"].includes(a.q[0]) ? "Use" : "Look", floor: "Place" }[a.kind] : "";
+    const a = world.facing(), b = $("actBtn"), w = a ? { folk: "Talk", friend: "Talk", stone: "Look", sign: "Read", gate: "Look", fire: "Warm up", bush: a.q && ripe(a.q) ? "Pick" : "Look", chest: a.q && world.s.got[a.q.id] ? "Look" : "Open", door: a.id ? "Go in" : "Knock", pal: "Say hi", furn: a.q && a.q[0] === "book" ? "Read" : a.q && OWN.includes(world.s.in) && ["bed", "radio", "snacks", "scope"].includes(a.q[0]) ? "Use" : "Look", floor: "Place" }[a.kind] : "";
     $("runBtn").setAttribute("aria-pressed", world.s.run ? "true" : "false");
     if (b.dataset.w !== w) { b.dataset.w = w; b.textContent = w || "Look"; b.className = w ? "on" : ""; b.disabled = !w; }
     return;
@@ -386,22 +386,23 @@ function startWorld() {
   if (world) return;
   let old = null;
   try { const u = saves.get("world"); if (u) old = JSON.parse(new TextDecoder().decode(u)); } catch (e) {}
+  const grew = old && old.home && !old.home.live;  // (looked at first: the world brings it up to date)
   world = new World($("world"), {
     save: keepWorld,
     zone: z => x.arrive(z),
     ripe, lost, found, mark, pals, spare: () => spare().length > 0,
-    out: () => { snd.fx("door"); wipe(() => world.leave()); },
+    out: e => { snd.fx("door"); wipe(() => e[2] === "out" ? world.leave() : world.enter(...e.slice(2))); },
     meet: () => { snd.fx("meet"); snd.want = "battle"; wipe(() => { if (x.meet()) tally("meet"); }); },
     step: t => snd.fx(t === 2 ? "brush" : "step", t === 1),
     rustle: () => snd.fx("rustle"),
   }, old);
-  world.s.home ??= { own: { bed: 1, table: 1, mat: 1 }, put: [["bed", 1, 2], ["table", 6, 5], ["mat", 4, 5]], tune: null };
   world.callPals();
   world.look();
   const late = old && !old.home ? 20 + 20 * Object.values(world.s.jobs).filter(j => j.done).length + 25 * [0, 1, 2, 3, 4, 5].filter(i => world.s.lit >> i & 1).length : 0;
   if (late) world.s.coins += late;
   if (!old) world.s.coins = 20;
-  if (late && old.bag) say("The Reach", `The houses in the village have their doors open. The one with the red roof is yours. The critters in your box have already moved in.<br><br>There's a shop across the way, under the striped awning. For everything you've done so far, here are <b>${late} coins</b>.`, "", "Go and look");
+  if (late && old.bag) say("The Reach", `The houses in the village have their doors open. The one with the red roof is yours. The critters in your box have moved into the room on the left, and there's a yard on the right.<br><br>There's a shop across the way, under the striped awning. For everything you've done so far, here are <b>${late} coins</b>.`, "", "Go and look");
+  if (grew) say("Your place", "Your house got bigger. There are doors in the side walls now: the critters have a room of their own on the left, and there's a yard on the right.<br><br>Tap a critter to choose where it lives. If one's in your way, just keep walking and it'll step aside.", "", "Good");
   if (old && !old.bag) say("The Reach", `There's more out here than you left. The bushes off the road have berries on them, and somebody's hidden chests well away from it.<br><br>People with a blue mark over their heads could use a hand. Run, Bag and Map are beside the pad.<br><br>And the house with the red roof in the village is yours.`, "", "Go and look");
   if (!old) { keepWorld(); say("The Reach", `${S.lead.lv < 2 && !S.team.length ? `${esc(S.lead.n)} climbs out of the egg and onto your boot, as if you'd both agreed on this already.` : `${esc(S.lead.n)} has been restless for days. Now you know why: there's a whole country out here.`}<br><br>You're at a campfire where six roads meet. The old man beside it looks like he's been expecting you.`, "", "Look around"); }
 }
@@ -409,13 +410,29 @@ function startWorld() {
 const icons = {};
 const coins = n => `${n} ${n === 1 ? "coin" : "coins"}`;
 function earn(n) { world.s.coins = Math.min(99999, world.s.coins + n); snd.fx("coin"); toast("+" + coins(n)); }
-const pals = () => eng.json("box_json").slice(0, 8);  // the first of the box live with you
+// Who lives where: wherever you said, or else the critter room, then the yard. Any more than that stay asleep in the box.
+const WHERE = { home: "The house", den: "The critter room", yard: "The yard" };
+function living() {
+  const box = eng.json("box_json"), live = world.s.home.live, r = { home: [], den: [], yard: [] };
+  for (const c of box) if (r[live[c.d]] && r[live[c.d]].length < CAP[live[c.d]]) r[live[c.d]].push(c);
+  for (const c of box) if (!live[c.d]) { if (r.den.length < CAP.den) r.den.push(c); else if (r.yard.length < CAP.yard) r.yard.push(c); }
+  return r;
+}
+const pals = id => living()[id];
+const lives = d => OWN.find(id => living()[id].some(c => c.d === d));
+function moveIn(c, id) {
+  if (living()[id].length >= CAP[id]) { toast(`${WHERE[id]} is full: ${CAP[id]} is the most.`); return; }
+  const live = world.s.home.live, box = eng.json("box_json").map(q => q.d); for (const d in live) if (!box.includes(+d)) delete live[d];  // (the ones that have moved on)
+  live[c.d] = id; keepWorld(); snd.fx("door"); toast(`${c.n} lives in ${WHERE[id].toLowerCase()} now`);
+  if (world.s.in && world.room.own) { if (world.s.in !== id) world.pals = world.pals.filter(q => q.d !== c.d); else if (!world.pals.some(q => q.d === c.d)) world.callPals(); }
+}
+const rooms3 = c => { const now1 = lives(c.d); return OWN.filter(id => id !== now1).map(id => [`Live in ${WHERE[id].toLowerCase()}`, () => moveIn(c, id)]); };
 function meetPal(p) {
   p.joy = performance.now() + 1400; p.next = p.joy + 1500; snd.fx("play");
   const go = () => { const i = eng.json("box_json").findIndex(c => c.d === p.d); if (i >= 0 && x.to_team(i)) { world.pals = world.pals.filter(q => q !== p); toast(`${p.n} is on your team now`); } else toast("There's no room for that right now"); };
-  talk = { name: esc(p.n), say: `${kind(p)}.<br>${esc(p.n)} ${PALSAYS[Math.floor(Math.random() * PALSAYS.length)]}`, no: "See you later", more: S.team.length < 5 ? [["Come along with me", go, 1]] : [] };
+  talk = { name: esc(p.n), say: `${kind(p)}.<br>${esc(p.n)} ${PALSAYS[Math.floor(Math.random() * PALSAYS.length)]}`, no: "See you later", more: [...(S.team.length < 5 ? [["Come along with me", go, 1]] : []), ...rooms3(p)] };
 }
-const owned = k => (world.s.home.own[k] || 0), set = k => world.s.home.put.filter(q => q[0] === k).length, spare = () => FORSALE.filter(k => owned(k) > set(k));
+const putIn = id => world.s.home[id === "home" ? "put" : id], owned = k => (world.s.home.own[k] || 0), set = k => OWN.reduce((n, id) => n + putIn(id).filter(q => q[0] === k).length, 0), spare = () => FORSALE.filter(k => owned(k) > set(k));
 const furnImg = k => `<img class="wide" alt="" src="${icons["f" + k] ??= furnPic(k).toDataURL()}">`;
 function placePage() {
   return sheet("Put something here", `${spare().map(k => { const n = owned(k) - set(k); return `<div class="thing">${furnImg(k)}<span><b>${FURN[k].n}${n > 1 ? " x" + n : ""}</b></span><button data-act="place" data-i="${k}">Place</button></div>`; }).join("")}<button class="quiet" data-act="close">Not now</button>`);
@@ -423,13 +440,16 @@ function placePage() {
 const daily = (k, f) => { if (world.s.got[k] === today()) return false; world.s.got[k] = today(); keepWorld(); f(); return true; };
 const TUNENAMES = [["village", "By the fire"], ["meadow", "Meadow"], ["lake", "Lakeside"], ["ember", "Ember Hills"], ["woods", "Woods"], ["city", "Static City"], ["deep", "Deep Wilds"], ["far", "Far Field"]];
 function useThing(q) {
-  const [k] = q, F = FURN[k], home = world.s.in === "home", lead = esc(S.lead.n), more = [];
+  const [k] = q, F = FURN[k], home = OWN.includes(world.s.in), lead = esc(S.lead.n), more = [];
   let t = "";
   if (k === "bed") { t = home ? `Yours. ${lead} has already picked a side.` : "Somebody's bed. Best not."; if (home) more.push(["Have a nap", () => { snd.fx("no"); wipe(() => { const y = daily("nap", () => { x.snack(0, 30); }); say("Good morning", y ? `You wake up with ${lead} asleep across your feet. You both feel better.` : "You've already had a nap today. You just lie there, listening to the fire outside."); }); }, 1]); }
   if (k === "table") t = "Solid. One leg's a bit short, so there's a folded map under it.";
   if (k === "stool") t = "It spins, if nobody's looking.";
   if (k === "rug") t = `${lead} walks round the edge of it, twice, before stepping on.`;
   if (k === "mat") t = "It's got fur on it. Several colours of fur.";
+  if (k === "ball") t = `You roll it. ${lead} brings it back, eventually, to somebody else.`;
+  if (k === "bowl") t = "Empty. It was full a minute ago. Nobody saw anything.";
+  if (k === "bench") t = "A good place to sit and do nothing on purpose.";
   if (k === "plant") t = "It's doing well. Better than the last one.";
   if (k === "lamp") t = "Warm light, the kind that makes a room feel later than it is.";
   if (k === "shelf") t = "Mostly field guides. One's called \"Birds With Opinions\", by Marta.";
@@ -441,7 +461,8 @@ function useThing(q) {
   if (k === "radio") { t = "Luz's station comes in clearly. She takes requests."; if (home) more.push(...TUNENAMES.map(([id, n]) => [n, () => { world.s.home.tune = id; keepWorld(); toast(`"This one's for the red roof in the village."`); }, (world.s.home.tune || "village") === id])); }
   if (k === "snacks") { t = "It hums, clunks, and thinks about it."; if (home) more.push(["Press the button", () => { let b, n; if (daily("snacks", () => { b = BERRIES[Math.floor(Math.random() * 6)]; n = 2 + Math.floor(Math.random() * 2); gain({ [b]: n }); })) { snd.fx("chest"); talk = { name: F.n, say: "Clunk.", got: { [b]: n }, no: "Thank you, machine" }; } else say(F.n, "\"Sold out until tomorrow\", says the little light."); }, 1]); }
   if (k === "book") { ask = null; readBook(0); return; }
-  if (home) more.push(["Pick it up", () => { const h = world.s.home; h.put = h.put.filter(o => !(o[0] === q[0] && o[1] === q[1] && o[2] === q[2])); world.furnish(); keepWorld(); snd.fx("pick"); toast("Face an empty bit of floor to put it down again"); }]);
+  const mine = home && putIn(world.s.in), same = o => o[0] === q[0] && o[1] === q[1] && o[2] === q[2];
+  if (home && mine.some(same)) more.push(["Pick it up", () => { mine.splice(mine.findIndex(same), 1); world.furnish(); keepWorld(); snd.fx("pick"); toast("Face an empty bit of floor to put it down again"); }]);
   talk = { name: F.n, say: t, no: "Leave it", more, two: k === "radio" };
 }
 function readBook(i) {
@@ -628,9 +649,10 @@ const acts = {
     if (job("jonah")?.done && !world.s.far) { talk.say = "White is you, orange is the campfire, gold is a lit stone. Whistle for Jonah to go to:"; talk.more = [["The village", () => ferry(-1)], ...LANDS.map((n, i) => [n, () => ferry(i), 0, i]).filter(q => world.s.lit >> q[3] & 1)]; } },
   talkmore(i) { const f = talk.more[+i][1]; talk = null; f(); },
   bag() { ask = { bag: 1 }; },
+  livein(id) { moveIn(ask.c, id); },
   buy(k) { const s = world.s, c = k === "honeycake" ? 12 : FURN[k].c; if (s.coins < c) return; s.coins -= c; if (k === "honeycake") s.bag[k] = (s.bag[k] || 0) + 1; else s.home.own[k] = owned(k) + 1; keepWorld(); snd.fx("coin"); toast(k === "honeycake" ? "A honey cake, still warm" : `${FURN[k].n}: at your place now`); },
   sell(k) { const s = world.s; if (!s.bag[k]) return; if (!--s.bag[k]) delete s.bag[k]; s.coins += 2; keepWorld(); snd.fx("coin"); },
-  place(k) { const a = ask.place, F = FURN[k]; ask = null; for (let j = 0; j < F.d; j++) for (let i = 0; i < F.w; i++) { const X = a.x - i, Y = a.y - j; if (!fits(world.room, k, X, Y)) continue; const cover = (x1, y1) => !F.flat && x1 >= X && y1 >= Y && x1 < X + F.w && y1 < Y + F.d; if (cover(world.s.x, world.s.y)) continue; world.s.home.put.push([k, X, Y]); world.furnish(); world.pals = world.pals.filter(p => !cover(p.x, p.y)); keepWorld(); snd.fx("door"); return; } toast("It doesn't fit there. Try a bit more room."); }, run() { world.s.run = world.s.run ? 0 : 1; keepWorld(); }, dress(f) { world.s.fit = f || null; keepWorld(); },
+  place(k) { const a = ask.place, F = FURN[k]; ask = null; for (let j = 0; j < F.d; j++) for (let i = 0; i < F.w; i++) { const X = a.x - i, Y = a.y - j; if (!fits(world.room, k, X, Y)) continue; const cover = (x1, y1) => !F.flat && x1 >= X && y1 >= Y && x1 < X + F.w && y1 < Y + F.d; if (cover(world.s.x, world.s.y)) continue; putIn(world.s.in).push([k, X, Y]); world.furnish(); world.pals = world.pals.filter(p => !cover(p.x, p.y)); keepWorld(); snd.fx("door"); return; } toast("It doesn't fit there. Try a bit more room."); }, run() { world.s.run = world.s.run ? 0 : 1; keepWorld(); }, dress(f) { world.s.fit = f || null; keepWorld(); },
   give2(id) { const s = world.s, I = ITEMS[id]; if (!s.bag[id]) return; if (id === "honeycake") { x.treat(); toast("Next 3 battles out here, the hits land harder"); } else { const love = I.loves < 0 || I.loves === S.lead.el; if (!x.snack(12, love ? 15 : 6)) return; toast(love ? `${S.lead.n} loves it!` : `${S.lead.n} eats it up`); } snd.fx("eat"); if (!--s.bag[id]) delete s.bag[id]; keepWorld(); },
   talkyes() { const t = talk; talk = null; t.go(); }, talkno() { talk = null; },
   keep(i) { x.keep(+i); snd.fx(+i ? "join" : "tap"); if (+i && [1, 2].includes(now().fight?.joined)) tally("keep"); }, wear(i) { world.s.look = +i; keepWorld(); },

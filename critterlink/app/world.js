@@ -3,7 +3,7 @@
 import { FOLK, LANDS, LOOKS, MARO } from "./folk.js";
 import { light } from "./scene.js";
 import { BERRIES, OUTFITS } from "./jobs.js";
-import { RW, RH, ROOMS, FURN, DOORS } from "./rooms.js";
+import { ROOMS, FURN, DOORS, OWN } from "./rooms.js";
 
 const W = 120, H = 96, T = 32;  // tiles, and canvas pixels in a tile (art is drawn at half that: 16)
 const NONE = 0, PATH = 1, BRUSH = 2, TREE = 3, WATER = 4, ROCK = 5, BRIDGE = 6, SOLID = 7, BLOOM = 8;
@@ -168,30 +168,39 @@ export const thing = id => once("i" + id, () => art(18, 18, p => {
     lantern() { p(5, 6, 8, 9, "#ffe08a"); p(4, 5, 10, 2, "#54587a"); p(4, 14, 10, 2, "#54587a"); p(7, 2, 4, 1, "#8d91b8"); p(8, 8, 2, 5, "#ff9a3c"); }, parcel() { p(3, 5, 12, 10, "#c9974f"); p(8, 5, 2, 10, "#d9553f"); p(3, 9, 12, 2, "#d9553f"); p(6, 3, 3, 2, "#d9553f"); p(10, 3, 3, 2, "#d9553f"); }, locket() { p(5, 1, 8, 1, "#c9ad86"); p(5, 2, 1, 4, "#c9ad86"); p(12, 2, 1, 4, "#c9ad86"); p(5, 6, 8, 9, "#facc48"); p(8, 8, 2, 5, "#7a5bb0"); p(7, 9, 4, 3, "#c4a0ff"); } })[id]?.();
 }, true));
 // ---- rooms ----
+const HALL = [[4, 10, "out"], [5, 10, "out"]];  // the way out of everybody else's
 export function makeRoom(id, put = []) {
-  const R = ROOMS[id], m = { w: RW, h: RH, room: id, t: new Uint8Array(RW * RH), builds: [], signs: [], stones: [], things: [], spots: [], folk: R.folk, furn: [...R.furn, ...put] };
-  for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) if (y < 2 || (y === RH - 1 && x !== 4 && x !== 5)) m.t[y * RW + x] = SOLID;
-  for (const [k, x, y] of m.furn) if (!FURN[k].flat) for (let j = 0; j < FURN[k].d; j++) for (let i = 0; i < FURN[k].w; i++) m.t[(y + j) * RW + x + i] = SOLID;
+  const R = ROOMS[id], w = R.w || 10, h = R.h || 11, m = { w, h, room: id, out: R.out, own: OWN.includes(id), t: new Uint8Array(w * h), builds: [], signs: [], stones: [], things: [], spots: [], folk: R.folk, furn: [], exits: R.exits || HALL };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (y < 2 || y === h - 1 || (R.side && (x === 0 || x === w - 1))) m.t[y * w + x] = SOLID;
+  if (R.out) for (const [x, y, q] of [[9, 3, WATER], [10, 3, WATER], [9, 4, WATER], [10, 4, WATER], [11, 4, WATER], [10, 5, WATER], [2, 2, TREE], [10, 11, TREE], [3, 11, BLOOM], [5, 3, BLOOM], [7, 9, BLOOM], [2, 8, BLOOM], [8, 6, BLOOM], [5, 12, BLOOM]]) m.t[y * w + x] = q;
+  for (const [x, y] of m.exits) m.t[y * w + x] = PATH;
+  for (const q of R.furn) set(m, q);
+  for (const q of put) if (fits(m, ...q)) set(m, q);  // (one that's in the way of a door stays in the pile)
   return m;
 }
+function set(m, q) { const [k, x, y] = q; m.furn.push(q); if (!FURN[k].flat) for (let j = 0; j < FURN[k].d; j++) for (let i = 0; i < FURN[k].w; i++) m.t[(y + j) * m.w + x + i] = SOLID; }
 // can this piece go with its left top tile here?
 export function fits(m, k, x, y) {
   const F = FURN[k];
-  if (x < 0 || y < 2 || x + F.w > RW || y + F.d > RH - 1) return false;
+  if (!F || x < 0 || y < 2 || x + F.w > m.w || y + F.d > m.h - 1) return false;
   for (let j = 0; j < F.d; j++) for (let i = 0; i < F.w; i++) {
-    const X = x + i, Y = y + j;
-    if (!F.flat && (m.t[Y * RW + X] || ((X === 4 || X === 5) && Y === RH - 2))) return false;
+    const X = x + i, Y = y + j, q = m.t[Y * m.w + X];
+    if (q && q !== BLOOM) return false;
+    if (!F.flat && m.exits.some(e => Math.abs(e[0] - X) + Math.abs(e[1] - Y) === 1)) return false;
     if (F.flat && m.furn.some(([q, a, b]) => FURN[q].flat && X >= a && Y >= b && X < a + FURN[q].w && Y < b + FURN[q].d)) return false;
   }
   return true;
 }
 export const furnPic = k => once("furn" + k, () => art(FURN[k].w * 16, FURN[k].h, FURN[k].draw, !FURN[k].flat));
 const plank = (id, v) => once("plank" + id + v, () => art(16, 16, p => { const [a, b] = ROOMS[id].floor; p(0, 0, 16, 16, a); for (const y of [3, 7, 11, 15]) p(0, y, 16, 1, b); p(v * 5 + 2, 0, 1, 3, b); p(14 - v * 4, 8, 1, 3, b); if (v > 1) p(5, 5, 3, 1, b); }));
-const walls = (id, sky) => once("walls" + id + sky, () => art(RW * 16, 32, p => {
-  const R = ROOMS[id]; p(0, 0, RW * 16, 32, R.wall); for (let x = 4; x < RW * 16; x += 12) p(x, 2, 1, 26, "rgba(255,255,255,.09)"); p(0, 0, RW * 16, 2, R.trim); p(0, 27, RW * 16, 5, R.trim); p(0, 27, RW * 16, 1, "rgba(255,255,255,.25)");
-  for (const x of [70]) { p(x, 5, 20, 17, "#8a5a34"); p(x + 2, 7, 16, 13, sky); p(x + 2, 13, 16, 1, "#8a5a34"); p(x + 9, 7, 2, 13, "#8a5a34"); p(x - 1, 21, 22, 2, "#b08355"); }
-  for (const [x, c] of [[24, "#facc48"], [124, "#6cb6ff"]]) { p(x, 8, 13, 11, "#5f3d24"); p(x + 1, 9, 11, 9, "#1f3f52"); p(x + 2, 14, 9, 3, "#4f9152"); p(x + 7, 10, 3, 3, c); }
+const walls = (id, sky) => once("walls" + id + sky, () => art((ROOMS[id].w || 10) * 16, 32, p => {
+  const R = ROOMS[id], W1 = (R.w || 10) * 16; p(0, 0, W1, 32, R.wall); for (let x = 4; x < W1; x += 12) p(x, 2, 1, 26, "rgba(255,255,255,.09)"); p(0, 0, W1, 2, R.trim); p(0, 27, W1, 5, R.trim); p(0, 27, W1, 1, "rgba(255,255,255,.25)");
+  for (const x of [W1 / 2 - 10]) { p(x, 5, 20, 17, "#8a5a34"); p(x + 2, 7, 16, 13, sky); p(x + 2, 13, 16, 1, "#8a5a34"); p(x + 9, 7, 2, 13, "#8a5a34"); p(x - 1, 21, 22, 2, "#b08355"); }
+  for (const [x, c] of [[W1 / 2 - 56, "#facc48"], [W1 / 2 + 44, "#6cb6ff"]]) { p(x, 8, 13, 11, "#5f3d24"); p(x + 1, 9, 11, 9, "#1f3f52"); p(x + 2, 14, 9, 3, "#4f9152"); p(x + 7, 10, 3, 3, c); }
 }));
+const sideWall = id => once("side" + id, () => art(16, 16, p => { const R = ROOMS[id]; p(0, 0, 16, 16, R.trim); p(5, 0, 6, 16, R.wall); p(5, 0, 1, 16, "rgba(255,255,255,.2)"); }));
+const sideMat = () => once("sidemat", () => art(16, 16, p => { p(0, 0, 16, 16, "#2a2c4c"); p(2, 1, 12, 14, "#4f9152"); p(4, 3, 8, 10, "#79c95c"); }));
+const fence = v => once("fence" + v, () => art(16, 20, p => { if (v) { p(6, 2, 4, 18, "#b08355"); p(6, 2, 4, 1, "#d9b07c"); p(7, 0, 2, 2, "#b08355"); return; } p(0, 6, 16, 3, "#b08355"); p(0, 6, 16, 1, "#d9b07c"); p(0, 12, 16, 3, "#8a5a34"); for (const x of [1, 9]) { p(x, 2, 5, 17, "#b08355"); p(x, 2, 5, 1, "#d9b07c"); p(x + 1, 1, 3, 1, "#b08355"); } }, true));
 const mat = () => once("doormat", () => art(32, 16, p => { p(0, 0, 32, 16, "#2a2c4c"); p(2, 1, 28, 10, "#4f9152"); p(4, 3, 24, 6, "#79c95c"); }));
 export const dressed = (look, o) => { const w = OUTFITS[o]?.w; return w ? [look[0], look[1], ...w] : look; };
 const fire = f => once("fire" + f, () => art(20, 20, p => { p(2, 15, 16, 3, "#5f4230"); p(4, 13, 3, 6, "#6b4a36"); p(13, 13, 3, 6, "#6b4a36"); p(6, 6 - f, 8, 10 + f, "#e2703a"); p(8 + f, 3, 3, 12, "#ff9a3c"); p(8, 9, 4, 6, "#facc48"); p(9, 11, 2, 4, "#fff3c4"); }, true));
@@ -239,19 +248,24 @@ export class World {
     this.c = canvas; this.g = canvas.getContext("2d"); this.k = hooks;
     this.s = { x: 60, y: 53, d: "down", far: 0, lit: 0, beat: {}, seen: [], look: 0, bag: {}, got: {}, jobs: {}, fits: [], fit: null, run: 0, in: null, back: null, coins: 0, home: null, ...(saved || {}) };
     this.maps = [makeMap(), makeFar()]; this.room = null; this.pals = [];
+    const H = this.s.home ??= { own: { bed: 1, table: 1 }, put: [["bed", 2, 2], ["table", 7, 5]], tune: null };
+    if (!H.den) { if (saved?.home) { H.put = H.put.map(([k, x, y]) => [k, x + 1, y]); if (this.s.in === "home") { this.s.in = null; [this.s.x, this.s.y] = this.s.back || [60, 53]; } } H.den = []; H.yard = []; H.live = {}; }  // (the house got wider in the second version)
+    H.put = makeRoom("home", H.put).furn;  // whatever's in the way of a new door goes back in the pile
     if (this.s.in && ROOMS[this.s.in]) this.furnish(); else this.s.in = null;
     this.want = null; this.moving = 0; this.from = [this.s.x, this.s.y]; this.foot = 0; this.cool = 4; this.steps = 0; this.rustle = []; this.friends = []; this.tail = null; this.zone = -1; this.stop = 0;
     if (blocked(this.tile(this.s.x, this.s.y))) { this.s.x = 60; this.s.y = 53; this.s.far = 0; this.s.in = null; }
     this.settle();
   }
   // indoors: the room, and whoever lives there
-  furnish() { this.room = makeRoom(this.s.in, this.s.in === "home" ? this.s.home.put : []); }
+  furnish() { this.room = makeRoom(this.s.in, OWN.includes(this.s.in) ? this.s.home[this.s.in === "home" ? "put" : this.s.in] : []); }
   callPals() {
-    this.pals = this.s.in === "home" ? this.k.pals() : [];
-    this.pals.forEach((p, i) => { for (let n = 0; n < 60; n++) { const x = 1 + Math.floor(Math.random() * (RW - 2)), y = 3 + Math.floor(Math.random() * (RH - 5)); if (!this.tile(x, y) && !(x === this.s.x && y === this.s.y) && !this.pals.some((q, j) => j < i && q.x === x && q.y === y)) { p.x = p.fx = x; p.y = p.fy = y; p.on = 0; p.next = Math.random() * 3000; return; } } p.x = -9; });
+    const m = this.room;
+    this.pals = this.s.in && m.own ? this.k.pals(this.s.in) : [];
+    this.pals.forEach((p, i) => { p.x = -9; for (let n = 0; n < 80; n++) { const x = 1 + Math.floor(Math.random() * (m.w - 2)), y = 2 + Math.floor(Math.random() * (m.h - 3)); if (this.open(x, y) && !this.byDoor(x, y) && !(x === this.s.x && y === this.s.y) && !this.pals.some((q, j) => j < i && q.x === x && q.y === y)) { p.x = p.fx = x; p.y = p.fy = y; p.on = 0; p.next = Math.random() * 3000; return; } } });
     this.pals = this.pals.filter(p => p.x >= 0);
   }
-  enter(id) { this.s.back = [this.s.x, this.s.y]; this.s.in = id; this.furnish(); this.s.x = 4; this.s.y = RH - 2; this.s.d = "up"; this.settle(); this.callPals(); this.k.save(this.s); }
+  byDoor(x, y) { return this.room.exits.some(e => Math.abs(e[0] - x) + Math.abs(e[1] - y) <= 1); }
+  enter(id, x, y, d) { if (!this.s.in) this.s.back = [this.s.x, this.s.y]; this.s.in = id; this.furnish(); const e = this.room.exits[0]; this.s.x = x ?? e[0]; this.s.y = y ?? e[1] - 1; this.s.d = d || "up"; this.settle(); this.callPals(); this.k.save(this.s); }
   leave() { [this.s.x, this.s.y] = this.s.back || [60, 53]; this.s.in = null; this.pals = []; this.s.d = "down"; this.settle(); this.zone = -1; this.cool = 6; this.k.save(this.s); this.look(); }
   amble(dt, now) {  // the ones at home wander about
     for (const p of this.pals) {
@@ -259,7 +273,7 @@ export class World {
       if (p.next === undefined || now < p.next) { p.next ??= now + 2000; continue; }
       p.next = now + 900 + Math.random() * 4200;
       const [dx, dy] = Object.values(D)[Math.floor(Math.random() * 4)], x = p.x + dx, y = p.y + dy, f = this.facing();
-      if (y >= RH - 1 || x < 1 || x > RW - 2 || !this.walkable(x, y) || (x === this.s.x && y === this.s.y) || (f && f.p === p)) continue;
+      if (!this.walkable(x, y) || this.byDoor(x, y) || (x === this.s.x && y === this.s.y) || (f && f.p === p)) continue;
       p.fx = p.x; p.fy = p.y; p.x = x; p.y = y; p.on = 1;
     }
   }
@@ -268,7 +282,8 @@ export class World {
   settle() { this.tail = [this.s.x, this.s.y, this.s.x, this.s.y]; this.from = [this.s.x, this.s.y]; this.rustle = []; this.moving = 0; }
   folk() { return this.s.in ? this.room.folk : this.s.far ? [] : [...this.m.folk, ...this.friends]; }
   who(x, y) { return this.folk().find(f => f.x === x && f.y === y); }
-  walkable(x, y) { return !blocked(this.tile(x, y)) && !this.who(x, y) && !this.pals.some(p => p.x === x && p.y === y); }
+  open(x, y) { return !blocked(this.tile(x, y)) && !this.who(x, y); }
+  walkable(x, y) { return this.open(x, y) && !this.pals.some(p => p.x === x && p.y === y); }
   setFriends(list) { const spot = [[58, 52], [57, 49], [63, 51], [58, 47], [62, 47], [56, 51], [64, 49], [60, 54]]; this.friends = list.slice(0, spot.length).map((f, i) => ({ ...f, x: spot[i][0], y: spot[i][1], d: ["right", "right", "left", "down", "down", "right", "left", "up"][i], look: LOOKS[(f.name.charCodeAt(0) + f.name.length) % LOOKS.length] })).filter(f => !(f.x === this.s.x && f.y === this.s.y)); }
   facing() {  // what's in front: a person, a stone, a sign, the arch or the fire
     const [dx, dy] = D[this.s.d], x = this.s.x + dx, y = this.s.y + dy, m = this.m, f = this.who(x, y);
@@ -278,7 +293,7 @@ export class World {
       const at = q => x >= q[1] && y >= q[2] && x < q[1] + FURN[q[0]].w && y < q[2] + FURN[q[0]].d, q = m.furn.find(q => !FURN[q[0]].flat && at(q)) || m.furn.find(at);
       if (q && q[0] === "counter") return { kind: "folk", f: m.folk[0] };
       if (q) return { kind: "furn", q };
-      return m.room === "home" && y > 1 && y < RH - 1 && x >= 0 && x < RW && !m.t[y * RW + x] && this.k.spare() ? { kind: "floor", x, y } : null;
+      return m.own && x >= 0 && y >= 0 && x < m.w && y < m.h - 1 && [NONE, BLOOM].includes(m.t[y * m.w + x]) && this.k.spare() ? { kind: "floor", x, y } : null;
     }
     if (dy < 0) { const b = m.builds.find(b => y === b.y + b.h - 1 && (x === b.x + 1 || x === b.x + 2)); if (b) return { kind: "door", b, id: DOORS[b.kind] }; }
     const st = m.stones.find(q => q.x === x && q.y === y); if (st) return { kind: "stone", land: st.land };
@@ -303,8 +318,11 @@ export class World {
     }
     if (!this.moving && this.want && this.stop <= now) {
       const [dx, dy] = D[this.want], x = this.s.x + dx, y = this.s.y + dy;
+      const pal = this.pals.find(p => p.x === x && p.y === y);
+      if (!pal || this.s.d !== this.want) this.bump = now;  // (a moment to say hi, then it lets you by)
       this.s.d = this.want;
-      if (this.walkable(x, y)) { this.tail = [this.tail[2], this.tail[3], this.s.x, this.s.y]; this.from = [this.s.x, this.s.y]; this.s.x = x; this.s.y = y; this.moving = 1; this.foot ^= 1; if (this.foot || this.tile(x, y) === BRUSH) this.k.step(this.tile(x, y)); }
+      if (this.open(x, y) && (!pal || (now - this.bump > 180 && !pal.on))) {
+        if (pal) { pal.fx = x; pal.fy = y; pal.x = this.s.x; pal.y = this.s.y; pal.on = 1; pal.next = now + 2500; } this.tail = [this.tail[2], this.tail[3], this.s.x, this.s.y]; this.from = [this.s.x, this.s.y]; this.s.x = x; this.s.y = y; this.moving = 1; this.foot ^= 1; if (this.foot || this.tile(x, y) === BRUSH) this.k.step(this.tile(x, y)); }
     }
     // something moves in the brush nearby
     if (!this.s.in && now > (this.nextRustle || 0)) {
@@ -317,7 +335,7 @@ export class World {
     this.steps++; if (this.cool > 0) this.cool--;
     this.look();
     if (this.steps % 25 === 0) this.k.save(this.s);
-    if (this.s.in) { if (this.s.y === RH - 1) { this.want = null; this.stop = now + 600; this.k.out(); } return; }
+    if (this.s.in) { const e = this.room.exits.find(e => e[0] === this.s.x && e[1] === this.s.y); if (e) { this.want = null; this.stop = now + 600; this.k.out(e); } return; }
     const found = this.finds().find(q => q.x === this.s.x && q.y === this.s.y);
     if (found) { this.k.found(found); return; }
     if (this.tile(this.s.x, this.s.y) !== BRUSH) return;
@@ -326,14 +344,29 @@ export class World {
   }
   // px: canvas pixels across. min: minute of the day. pet(g, x, y, walking): draws the critter that follows.
   drawRoom(t, min, { pet, partner, calm }) {
-    const g = this.g, m = this.room, w = this.c.width, h = this.c.height, u = this.moving, X = (this.s.x + (this.from[0] - this.s.x) * u) * T, Y = (this.s.y + (this.from[1] - this.s.y) * u) * T, up = [], glow = [];
+    const g = this.g, m = this.room, RW = m.w, RH = m.h, w = this.c.width, h = this.c.height, u = this.moving, X = (this.s.x + (this.from[0] - this.s.x) * u) * T, Y = (this.s.y + (this.from[1] - this.s.y) * u) * T, up = [], glow = [];
     const axis = (size, room, at) => room <= size ? Math.round((room - size) / 2) : Math.round(Math.max(0, Math.min(room - size, at + T / 2 - size / 2)));
     const cx = axis(w, RW * T, X), cy = axis(h, RH * T, Y), put = (im, x, y) => g.drawImage(im, Math.round(x - cx), Math.round(y - cy)), l = light(min);
     const shade = (x, y, r) => { g.fillStyle = "rgba(16,18,43,.25)"; g.fillRect(Math.round(x - r - cx), Math.round(y - 3 - cy), r * 2, 4); g.fillRect(Math.round(x - r + 3 - cx), Math.round(y - 5 - cy), r * 2 - 6, 8); };
     g.imageSmoothingEnabled = false; g.fillStyle = "#12152c"; g.fillRect(0, 0, w, h);
-    for (let y = 2; y < RH - 1; y++) for (let x = 0; x < RW; x++) put(plank(m.room, Math.floor(hash(x, y, 80) * 3)), x * T, y * T);
-    put(walls(m.room, l.k > .3 ? "#2b2a5c" : "#9bd4ee"), 0, 0); put(mat(), 4 * T, (RH - 1) * T);
-    g.fillStyle = "rgba(16,18,43,.22)"; g.fillRect(-cx, 2 * T - cy, RW * T, 6);
+    if (m.out) {  // the yard: grass, a pond, a fence, and the woods behind it
+      for (let y = Math.floor(cy / T); y * T < cy + h; y++) for (let x = Math.floor(cx / T); x * T < cx + w; x++) {
+        const q = x < 0 || y < 0 || x >= RW || y >= RH ? NONE : m.t[y * RW + x], v = Math.floor(hash(x, y, 70) * 4), beyond = x < 0 || y < 1 || x >= RW || y >= RH;
+        if (q === WATER) put(waterTile(0, v, calm ? 0 : (Math.floor(t / 420) + x + y) % 2, m.t[(y - 1) * RW + x] !== WATER ? 1 : 0), x * T, y * T); else put(ground(0, v), x * T, y * T);
+        if (q === BLOOM) put(bloom(0, v), x * T, y * T);
+        if (q === PATH) put(sideMat(), x * T, y * T);
+        if (q === TREE || beyond) up.push([(y + 1) * T - 3, () => put(tree(0, v % 2), x * T - 8, y * T - 34)]);
+        else if (q === SOLID && (y === 1 || y === RH - 1)) up.push([(y + 1) * T - 3, () => put(fence(0), x * T, y * T - 8)]);
+        else if (q === SOLID && (x === 0 || x === RW - 1)) up.push([(y + 1) * T - 3, () => put(fence(1), x * T, y * T - 8)]);
+      }
+    } else {
+      for (let y = 2; y < RH - 1; y++) for (let x = 0; x < RW; x++) put(plank(m.room, Math.floor(hash(x, y, 80) * 3)), x * T, y * T);
+      put(walls(m.room, l.k > .3 ? "#2b2a5c" : "#9bd4ee"), 0, 0);
+      if (ROOMS[m.room].side) for (let y = 2; y < RH - 1; y++) for (const x of [0, RW - 1]) if (m.t[y * RW + x] === SOLID) put(sideWall(m.room), x * T, y * T);
+      g.fillStyle = "rgba(16,18,43,.22)"; g.fillRect(-cx, 2 * T - cy, RW * T, 6);
+      for (const [x, y, to] of m.exits) if (to !== "out") put(sideMat(), x * T, y * T);
+      if (m.exits[0][2] === "out") put(mat(), m.exits[0][0] * T, (RH - 1) * T);
+    }
     for (const [k, x, y] of m.furn) { const F = FURN[k], go = () => put(furnPic(k), x * T, (y + F.d) * T - F.h * 2); if (F.flat) go(); else up.push([(y + F.d) * T - 3, () => { shade((x + F.w / 2) * T, (y + F.d) * T - 1, F.w * 14); go(); }]); if (F.glow) glow.push([(x + F.w / 2) * T, (y + F.d) * T - F.h * 1.3, 78]); }
     for (const p of m.folk) { const near = Math.abs(p.x - this.s.x) + Math.abs(p.y - this.s.y) <= 2, d = !near ? p.d : Math.abs(p.x - this.s.x) > Math.abs(p.y - this.s.y) ? (p.x < this.s.x ? "right" : "left") : p.y < this.s.y ? "down" : "up"; up.push([(p.y + 1) * T - 2, () => { shade(p.x * T + 16, p.y * T + 29, 12); put(person(p.look, d, 0), p.x * T - 2, p.y * T - 18); }]); }
     for (const p of this.pals) { const x = (p.x + (p.fx - p.x) * p.on) * T, y = (p.y + (p.fy - p.y) * p.on) * T, hop = calm ? 0 : p.on ? Math.abs(Math.sin(p.on * 9.4)) * 5 : p.joy > t ? Math.abs(Math.sin((p.joy - t) / 90)) * 9 : 0; up.push([y + T - 4, () => { shade(x + 16, y + 29, 13); partner(g, { c: p }, Math.round(x + 16 - cx), Math.round(y + 28 - hop - cy)); if (p.joy > t) { g.fillStyle = "#f06ea0"; const a = Math.round(x + 16 - cx), b = Math.round(y - 34 - cy - (calm ? 0 : (1 - (p.joy - t) / 1400) * 10)); g.fillRect(a - 6, b, 4, 4); g.fillRect(a + 2, b, 4, 4); g.fillRect(a - 6, b + 2, 12, 4); g.fillRect(a - 4, b + 6, 8, 2); g.fillRect(a - 2, b + 8, 4, 2); } }]); }
@@ -342,7 +375,10 @@ export class World {
     up.push([Y + T - 2, () => { shade(X + 16, Y + 29, 12); put(person(dressed(LOOKS[this.s.look % LOOKS.length], this.s.fit), this.s.d, u > 0 ? (u > .5 ? 1 + this.foot : 0) : 0), X - 2, Y - 18); }]);
     up.sort((a, b) => a[0] - b[0]).forEach(e => e[1]());
     const f = this.facing(); if (f && f.kind === "floor") { g.strokeStyle = "rgba(250,204,72,.8)"; g.lineWidth = 2; g.setLineDash([6, 4]); g.strokeRect(f.x * T - cx + 3, f.y * T - cy + 3, T - 6, T - 6); g.setLineDash([]); }
-    if (l.k > .15) { g.save(); g.beginPath(); g.rect(-cx, -cy, RW * T, (RH - 1) * T); g.clip(); g.globalCompositeOperation = "multiply"; g.fillStyle = "rgb(196,186,214)"; g.fillRect(-cx, -cy, RW * T, RH * T); g.globalCompositeOperation = "lighter"; for (const [x, y, r] of glow) for (let i = 5; i > 0; i--) { g.fillStyle = "rgba(255,214,130,.055)"; g.beginPath(); g.arc(Math.round(x - cx), Math.round(y - cy), r * i / 5, 0, 7); g.fill(); } g.restore(); }
+    if (m.out) {
+      if (l.k > .02) { g.globalCompositeOperation = "multiply"; g.fillStyle = `rgb(${l.tint.map(v => Math.round(255 + (v + 40 - 255) * l.k * 1.05)).join()})`; g.fillRect(0, 0, w, h); g.globalCompositeOperation = "lighter"; if (l.k > .2) for (const [x, y, r] of glow) for (let i = 5; i > 0; i--) { g.fillStyle = "rgba(255,214,130,.07)"; g.beginPath(); g.arc(Math.round(x - cx), Math.round(y - cy), r * i / 5, 0, 7); g.fill(); } g.globalCompositeOperation = "source-over"; }
+      const sky = this.weather(0); if (sky) this.sky(t, sky, calm);
+    } else if (l.k > .15) { g.save(); g.beginPath(); g.rect(-cx, -cy, RW * T, (RH - 1) * T); g.clip(); g.globalCompositeOperation = "multiply"; g.fillStyle = "rgb(196,186,214)"; g.fillRect(-cx, -cy, RW * T, RH * T); g.globalCompositeOperation = "lighter"; for (const [x, y, r] of glow) for (let i = 5; i > 0; i--) { g.fillStyle = "rgba(255,214,130,.055)"; g.beginPath(); g.arc(Math.round(x - cx), Math.round(y - cy), r * i / 5, 0, 7); g.fill(); } g.restore(); }
   }
   draw(t, min, { pet, partner, calm }) {
     if (this.s.in) return this.drawRoom(t, min, { pet, partner, calm });
@@ -399,7 +435,7 @@ export class World {
   }
   // what the sky's doing over a land: changes on the hour, the same for everybody
   weather(land, now = Date.now()) {
-    if (this.s.far || this.s.in) return null;
+    if (this.s.far || (this.s.in && !ROOMS[this.s.in].out)) return null;
     const h = Math.floor(now / 3600000), r = hash(h % 100003, land, 95), mo = new Date(now).getMonth(), wet = [.24, .3, 0, .24, .34, 0][land], cold = mo === 11 || mo < 2;
     if (r < wet) return cold && (land === 0 || land === 3) ? "snow" : "rain";
     if (land === 2) return r < .45 ? "ash" : null;

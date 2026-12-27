@@ -1,6 +1,7 @@
 // Indoors: the rooms, what's in them, what the shop sells, and the book about the stones.
 // Furniture: n its name, c its price, w and d how many tiles it covers, h how tall its picture is, a drawing on a grid of 16 to a tile.
-export const RW = 10, RH = 11;  // a room: two rows of wall, eight of floor, and the step out at the bottom
+// A room is two rows of wall, the floor, and a row at the bottom with the way out. The ones that are yours are 2 wider: they have side walls, with doors in them.
+export const OWN = ["home", "den", "yard"], CAP = { home: 4, den: 8, yard: 10 };  // your rooms, and how many critters live in each
 const wood = "#8a5a34", light = "#b08355", pale = "#d9b07c", deep = "#5f3d24", ink = "#33304f";
 export const FURN = {
   bed: { n: "Bed", c: 40, w: 1, d: 2, h: 38, draw: p => { p(1, 0, 14, 8, wood); p(1, 0, 14, 2, light); p(1, 6, 14, 30, "#f0f0fa"); p(3, 8, 10, 6, "#ffffff"); p(3, 13, 10, 1, "#c9cbe0"); p(1, 16, 14, 19, "#3f8fc4"); p(1, 16, 14, 3, "#8fd0ee"); p(4, 22, 3, 3, "#6cb6ff"); p(10, 27, 3, 3, "#6cb6ff"); p(1, 35, 14, 3, wood); } },
@@ -16,6 +17,9 @@ export const FURN = {
   snacks: { n: "Snack machine", c: 90, w: 1, d: 1, h: 34, glow: 1, draw: p => { p(1, 0, 14, 34, "#2fb0a5"); p(1, 0, 14, 4, "#8ff5dd"); p(3, 6, 10, 14, ink); [["#ffb03a", 4, 7], ["#ff5a3c", 8, 7], ["#8ff5dd", 4, 12], ["#ffe45c", 8, 12], ["#a8703f", 4, 17], ["#f3e3c8", 8, 17]].forEach(([c, x, y]) => p(x, y, 3, 3, c)); p(3, 24, 10, 5, "#1f3f52"); p(11, 21, 2, 2, "#facc48"); } },
   scope: { n: "Telescope", c: 80, w: 1, d: 1, h: 30, draw: p => { p(2, 6, 9, 5, "#7a5bb0"); p(9, 3, 5, 6, "#7a5bb0"); p(12, 1, 3, 7, "#facc48"); p(1, 9, 3, 3, "#c4a0ff"); p(7, 11, 2, 6, ink); p(4, 16, 2, 13, wood); p(10, 16, 2, 13, wood); p(7, 15, 2, 14, light); } },
   model: { n: "Little stone", c: 120, w: 1, d: 1, h: 24, glow: 1, draw: p => { p(2, 19, 12, 5, wood); p(2, 19, 12, 1, light); p(5, 3, 6, 16, "#7f83aa"); p(5, 3, 2, 16, "#969ac0"); p(4, 17, 8, 2, "#54587a"); for (const y of [6, 9, 12]) p(7, y, 2, 2, "#facc48"); } },
+  ball: { n: "Ball", c: 10, w: 1, d: 1, h: 13, flat: 1, draw: p => { p(4, 1, 8, 11, "#d9553f"); p(3, 3, 10, 7, "#d9553f"); p(3, 5, 10, 3, "#f0f0fa"); p(5, 2, 3, 2, "#ff8a5c"); } },
+  bowl: { n: "Snack bowl", c: 10, w: 1, d: 1, h: 11, flat: 1, draw: p => { p(2, 4, 12, 6, "#3f8fc4"); p(1, 3, 14, 3, "#6cb6ff"); p(3, 2, 10, 3, "#a8703f"); p(5, 1, 3, 2, "#c98a55"); p(9, 1, 2, 2, "#c98a55"); } },
+  bench: { n: "Bench", c: 30, w: 2, d: 1, h: 20, draw: p => { p(1, 2, 30, 4, light); p(1, 2, 30, 1, pale); p(1, 8, 30, 4, light); p(1, 8, 30, 1, pale); p(3, 0, 2, 20, wood); p(27, 0, 2, 20, wood); } },
   // (not for sale)
   counter: { n: "Counter", w: 4, d: 1, h: 22, draw: p => { p(0, 4, 64, 18, wood); p(0, 2, 64, 5, pale); p(0, 7, 64, 1, deep); for (let x = 4; x < 62; x += 12) p(x, 10, 8, 9, light); p(48, 0, 9, 5, "#d9553f"); p(6, 0, 7, 3, "#ffd45c"); } },
   crates: { n: "Crates", w: 1, d: 1, h: 26, draw: p => { for (const y of [0, 13]) { p(1, y + 1, 14, 12, light); p(1, y + 1, 14, 2, pale); p(1, y + 11, 14, 2, deep); p(3, y + 5, 10, 1, wood); p(3, y + 8, 10, 1, wood); } } },
@@ -25,7 +29,9 @@ export const FURN = {
 export const FORSALE = Object.keys(FURN).filter(k => FURN[k].c);
 const look = (skin, hair, coat, legs, style) => [skin, hair, coat, legs, style];
 export const ROOMS = {
-  home: { t: "Your place", wall: "#6a7fb8", trim: "#4d5f94", floor: ["#b98a5c", "#a87a4f"], furn: [], folk: [] },
+  home: { t: "Your place", w: 12, side: 1, wall: "#6a7fb8", trim: "#4d5f94", floor: ["#b98a5c", "#a87a4f"], furn: [], folk: [], exits: [[5, 10, "out"], [6, 10, "out"], [0, 6, "den", 10, 6, "left"], [11, 6, "yard", 1, 6, "right"]] },
+  den: { t: "The critter room", w: 12, side: 1, wall: "#7fa86a", trim: "#5a8050", floor: ["#c9a06e", "#ba9160"], furn: [["mat", 2, 3], ["mat", 5, 2], ["mat", 8, 3], ["bowl", 3, 8], ["ball", 7, 7]], folk: [], exits: [[11, 6, "home", 1, 6, "right"]] },
+  yard: { t: "The yard", w: 13, h: 14, side: 1, out: 1, furn: [], folk: [], exits: [[0, 6, "home", 10, 6, "left"]] },
   shop: { t: "The shop", wall: "#4f9a86", trim: "#33706a", floor: ["#c49a6a", "#b48a5c"], furn: [["shelf", 0, 2], ["shelf", 8, 2], ["counter", 3, 4], ["crates", 0, 5], ["crates", 9, 6], ["plant", 9, 9], ["lamp", 0, 9]],
     folk: [{ id: "nadia", name: "Nadia", x: 5, y: 3, d: "down", look: look("#c48a62", "#1f1a24", "#d9553f", "#33304f", 1) }] },
   nell: { t: "Nell's kitchen", wall: "#c98a72", trim: "#9f5e50", floor: ["#a8866a", "#98785e"], furn: [["stove", 1, 2], ["shelf", 6, 2], ["rug", 3, 6], ["table", 6, 5], ["stool", 8, 5], ["plant", 0, 9], ["mat", 1, 6]],
