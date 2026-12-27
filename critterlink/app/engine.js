@@ -153,11 +153,3 @@ export class Backup {
     } catch (e) { return "net"; }
   }
 }
-
-// ---- where the phone is: only a scrambled number for the square you're in ever gets saved ----
-export async function cellOf(lat, lon, salt) {
-  const la = Math.floor(lat / 0.0028), step = 0.0028 / Math.max(0.2, Math.cos((la + 0.5) * 0.0028 * Math.PI / 180)), lo = Math.floor(lon / step);
-  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(b64(salt) + "|" + la + "|" + lo)));
-  return { cell: ((h[0] << 24 | h[1] << 16 | h[2] << 8 | h[3]) >>> 0), lat: (la + 0.5) * 0.0028, lon: (lo + 0.5) * step };
-}
-export const metres = (a, b) => { const k = 111320, x = (a.lon - b.lon) * k * Math.cos(a.lat * Math.PI / 180), y = (a.lat - b.lat) * k; return Math.hypot(x, y); };

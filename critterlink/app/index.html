@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Critterlink</title>
-<meta name="description" content="Hatch a critter, find wild ones where you go, and battle and trade with friends.">
+<meta name="description" content="Hatch a critter and walk the Reach together: tall brush, six old stones, and friends to battle and trade with.">
 <meta name="theme-color" content="#1b1f3b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -19,7 +19,13 @@
 <div id="app">
   <canvas id="scene" aria-hidden="true"></canvas>
   <canvas id="stage" aria-hidden="true"></canvas>
+  <canvas id="world" hidden role="img" aria-label="The Reach, seen from above"></canvas>
   <main id="view"></main>
+  <div id="deck" hidden>
+    <div id="pad" role="group" aria-label="Walk"><i class="u"></i><i class="l"></i><i class="r"></i><i class="d"></i></div>
+    <button id="mapBtn" data-act="map">Map</button>
+    <button id="actBtn" data-act="look">Look</button>
+  </div>
   <form id="chatbar" hidden autocomplete="off">
     <input id="chatText" maxlength="40" aria-label="Message" placeholder="Message" enterkeyhint="send">
     <button class="main">Send</button>

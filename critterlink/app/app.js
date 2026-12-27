@@ -1,5 +1,6 @@
-import { Engine, Saves, Line, Backup, cellOf, metres } from "./engine.js";
-import { paint, soil } from "./scene.js";
+import { Engine, Saves, Line, Backup } from "./engine.js";
+import { paint } from "./scene.js";
+import { World, person, LANDS, LOOKS } from "./world.js";
 
 const $ = id => document.getElementById(id), view = $("view"), over = $("over"), tabs = $("tabs");
 const esc = t => String(t).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
@@ -8,7 +9,7 @@ const EL = ["ember", "moss", "spark", "tide", "void"], STAGE = ["", "Baby", "Tee
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-let eng, x, saves, line, backup, S = null, tab = "home", seg = "team", friend = -1, picker = null, ask = null, note = "", lockSay = "", restoring = false, installer = null;
+let eng, x, saves, line, backup, S = null, tab = "world", world = null, talk = null, duel = null, seg = "team", friend = -1, picker = null, ask = null, note = "", lockSay = "", restoring = false, installer = null;
 
 // ---- pictures for lists ----
 const pics = new Map(), small = document.createElement("canvas");
@@ -31,7 +32,6 @@ const item = (c, act, i, more = "") => `<button class="item" data-act="${act}" d
 
 // ---- pages ----
 const meter = (t, v, c) => `<div class="meter"><span>${t}</span><div class="bar" style="--c:var(--${c})" role="meter" aria-label="${t}" aria-valuenow="${Math.round(v)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.max(0, Math.min(100, Math.round(v)))}%"></i></div></div>`;
-const minutes = s => s > 90 ? Math.ceil(s / 60) + " min" : s > 45 ? "1 min" : "a moment";
 const EVENT = ["", "Meteor shower tonight: space critters are about", "Christmas: rare critters are out in their hats"];
 
 function installPage() {
@@ -55,29 +55,31 @@ function eggPage() {
   return `<div class="head"><div><h1>${CRACK[Math.min(4, Math.floor(S.taps / 2.5))]}</h1></div></div><button id="egg" data-act="egg" aria-label="Tap the egg" style="top:${at.ground - 190}px"></button>
   <div class="soil low"><label for="nameIn">Your name, for friends to see</label><div class="row"><input id="nameIn" maxlength="10" autocomplete="off" value="${esc(S.name)}" style="flex:2"><button data-act="name">Save</button></div></div>`;
 }
-function homePage() {
+function wildPage() {
   const c = S.lead, w = S.wild;
-  if (w) {
+  {
     const m = w.match > 0 ? "You're strong against it." : w.match < 0 ? "It's strong against you." : "An even match.";
     return `<div class="head"><div class="side"><h2>${esc(c.n)}</h2><p>Level ${c.lv}</p></div><div class="side right"><h2>${esc(w.c.n)}</h2><p>Level ${w.c.lv}</p></div></div>
-    <div class="soil"><p class="tell">A wild ${w.c.sh ? "shiny " : ""}${w.c.space ? esc(w.c.space) : `<span class="${EL[w.c.el]}">${EL[w.c.el]}</span> critter`} turned up${w.new ? ". New to you!" : "."}<span class="small dim" style="font-weight:400">${m} Win to catch it.</span></p>
+    <div class="soil low"><p class="tell">A wild ${w.c.sh ? "shiny " : ""}${w.c.space ? esc(w.c.space) : `<span class="${EL[w.c.el]}">${EL[w.c.el]}</span> critter`} was in the brush${w.new ? ". New to you!" : "."}<span class="small dim" style="font-weight:400">${m} Win, and you can ask it along.</span></p>
     <div class="row"><button data-act="wleave">Let it be</button>${S.team.length ? `<button data-act="wpick">Choose who</button>` : ""}<button class="main" data-act="wfight" data-i="-1">Battle</button></div></div>`;
   }
-  const place = S.place ? S.place.name : "", lk = !S.place && !keep.get("clPlace") ? "Look around" : S.look ? "Quiet for " + minutes(S.look) : "Look around";
+}
+function homePage() {
+  const c = S.lead;
   const mood = x.eating() ? "Munching" : S.food < 20 ? "Hungry" : S.joy < 20 ? "Bored" : S.mood > 0 ? "Happy" : S.night ? "Sleepy" : "Content";
-  return `<div class="head"><div><h1>${esc(c.n)}</h1><p>${kind(c)}</p><p>${mood}</p></div><div class="right"><p>${place}</p>${S.place && S.place.visits > 1 ? `<p style="font-weight:400">Visit ${S.place.visits}</p>` : ""}</div></div>
+  return `<div class="head"><div><h1>${esc(c.n)}</h1><p>${kind(c)}</p><p>${mood}</p></div></div>
   <div class="soil"><div class="meters">${meter("Food", S.food, "green")}${meter("Joy", S.joy, "pink")}${meter("Level", 100 * S.xp / S.next, "gold")}</div>
   ${S.event ? `<p class="small">${EVENT[S.event]}</p>` : ""}
-  <div class="row"><button data-act="feed"${S.food >= 100 ? " disabled" : ""}>Feed</button><button data-act="play">Play</button><button class="main" data-act="look" style="flex:1.7"${S.look ? " disabled" : ""}>${lk}</button></div></div>`;
+  <div class="row"><button data-act="feed"${S.food >= 100 ? " disabled" : ""}>Feed</button><button data-act="play">Play</button></div></div>`;
 }
 const MOVE = ["", "attacks", "guards", "uses its special"];
 function fightPage() {
   const f = S.fight, show = fx.hp || f.hp, side = (c, k, cls) => `<div class="side ${cls}"><h2>${esc(c.n)}</h2><p>Level ${c.lv} <span class="${EL[c.el]}">${EL[c.el]}</span></p><div class="bar" style="--c:var(--${show[k] * 4 < f.max[k] ? "bad" : "green"})" role="meter" aria-label="${esc(c.n)}'s health" aria-valuenow="${show[k]}" aria-valuemin="0" aria-valuemax="${f.max[k]}"><i style="width:${Math.round(100 * show[k] / f.max[k])}%${cls ? ";margin-left:auto" : ""}"></i></div><div class="pips" aria-label="Energy ${f.en[k]} of 3">${[0, 1, 2].map(i => `<i${i < f.en[k] ? ' class="on"' : ""}></i>`).join("")}</div></div>`;
   let t, b;
   if (f.step === 3) {
-    const j = ["Your team and box are full, so it wandered off.", `${esc(f.them.n)} joined your team!`, `${esc(f.them.n)} went to your box.`];
-    t = f.lost ? `${esc(f.who)} has gone. Nobody won.` : f.won ? "You win!" : f.wild ? "It got away this time." : "Good fight. They won this one.";
-    b = `<p>${f.lost ? "" : f.wild && f.won ? j[f.joined] + " " : ""}${f.xp ? "+" + f.xp + " XP" : ""}${f.ranked && !f.lost && f.rank ? `, rank ${f.rank < 0 ? "" : "+"}${f.rank}` : ""}</p><button class="main" data-act="fclose">Done</button>`;
+    const n = esc(f.them.n), who = duel ? esc(duel.name) : "", j = { 0: "Your team and box are full, so it wandered off.", 1: `${n} joined your team!`, 2: `${n} went to your box.`, 3: `${n} is looking at you. Ask it along?`, 4: `${n} slipped back into the brush.` };
+    t = f.lost ? `${esc(f.who)} has gone. Nobody won.` : f.npc ? (f.won ? `You beat ${who}!` : `${who} won this one.`) : f.won ? "You win!" : f.wild ? "It got away this time." : "Good fight. They won this one.";
+    b = `<p>${f.lost ? "" : f.wild && !f.npc && f.won ? j[f.joined] + " " : ""}${f.xp ? "+" + f.xp + " XP" : ""}${f.ranked && !f.lost && f.rank ? `, rank ${f.rank < 0 ? "" : "+"}${f.rank}` : ""}</p>${f.joined === 3 && f.won && f.wild && !f.npc ? `<div class="row"><button data-act="keep" data-i="0">Let it go</button><button class="main" data-act="keep" data-i="1">Ask it along</button></div>` : `<button class="main" data-act="fclose">Done</button>`}`;
   } else {
     t = f.step === 2 ? fx.say || "" : f.step === 1 ? `Waiting for ${esc(f.who)}` : `Round ${f.round}. Pick a move${f.wild ? "" : ", " + Math.max(0, f.left) + " s"}`;
     const d = f.step === 0 ? "" : " disabled";
@@ -85,11 +87,15 @@ function fightPage() {
   }
   return `<div class="head">${side(f.me, 0, "")}${side(f.them, 1, "right")}</div><div class="soil low"><p class="tell" role="status">${t}</p>${b}</div>`;
 }
+function worldPage() {
+  const n = [0, 1, 2, 3, 4, 5].filter(i => world.s.lit >> i & 1).length;
+  return `<div class="head"><div><h2>${S.place ? S.place.name : ""}</h2></div><div class="right"><p>${world.s.far ? "" : n === 6 ? "All six stones lit" : n + " of 6 stones lit"}</p></div></div>`;
+}
 let dexSeen = "", dexHtml = "";
 function crittersPage() {
   const n = S.team.length;
   let b = "";
-  if (seg === "team") b = item(S.lead, "critter", "lead", " (out with you)") + S.team.map((c, i) => item(c, "critter", "t" + i)).join("") + `<p class="dim small" style="margin-top:12px">${n < 5 ? "Beat wild critters to catch them." : "Your team is full. New ones go to the box."}</p>`;
+  if (seg === "team") b = item(S.lead, "critter", "lead", " (out with you)") + S.team.map((c, i) => item(c, "critter", "t" + i)).join("") + `<p class="dim small" style="margin-top:12px">${n < 5 ? "Critters live in the tall brush. Beat one and you can ask it along." : "Your team is full. New ones go to the box."}</p>`;
   if (seg === "box") { const l = eng.json("box_json"); b = l.map((c, i) => item(c, "critter", "b" + i)).join("") || `<p style="padding:20px 0">Your box is empty. It fills up when your team is full, or when you put someone in it.</p>`; }
   if (seg === "dex") {
     const k = S.caught + "," + S.seen;
@@ -98,6 +104,7 @@ function crittersPage() {
   }
   return `<div class="page"><h1>Critters</h1><div class="seg" role="tablist">${[["team", "Team"], ["box", "Box" + (S.box ? " " + S.box : "")], ["dex", "Dex"]].map(([k, t]) => `<button role="tab" aria-selected="${seg === k}" data-act="seg" data-i="${k}">${t}</button>`).join("")}</div>${b}</div>`;
 }
+const lookPics = [], lookPic = i => lookPics[i] ??= person(LOOKS[i], "down", 0).toDataURL();
 const ago = s => s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + " min ago" : s < 172800 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " days ago";
 const status = f => f.on ? `<span class="dot on"></span>Online` : `<span class="dot"></span>${f.heard ? "Last seen " + ago(f.ago / 1000) : "Not seen yet"}`;
 const lineSay = () => line.state === "off" ? "Can't reach the internet right now." : line.state === "locked" ? "The server didn't accept this app. Unlock it again in More." : "";
@@ -118,15 +125,14 @@ function friendsPage() {
   <p class="dim small">On a watch, codes are in Tools, then ONLINE, then LINK.</p></div>`;
 }
 function morePage() {
-  const at = +keep.get("clBackupAt"), gps = keep.get("clPlace");
+  const at = +keep.get("clBackupAt");
   return `<div class="page"><h1>More</h1>
   <label for="nameIn">Your name</label><div class="row" style="margin-top:6px"><input id="nameIn" maxlength="10" autocomplete="off" value="${esc(S.name)}" style="flex:2"><button data-act="name">Save</button></div>
   <h2>Backup code</h2><p>If you change or lose this phone, this code brings everything back. Write it down, and don't share it.</p>
   ${ask === "code" ? `<p class="code" style="margin:8px 0">${backup.code()}</p>` : ""}
   <div class="row" style="margin-top:8px">${ask === "code" ? `<button data-act="copy" data-i="${backup.code()}">Copy it</button>` : `<button data-act="showcode">Show my code</button>`}<button data-act="backup">Back up now</button></div>
   <p class="small dim" role="status" style="margin-top:8px">${note ? esc(note) : at ? "Last backup " + ago((Date.now() - at) / 1000) + ". It also happens by itself." : "Not backed up yet."}</p>
-  <h2>Where you are</h2><p>${gps === "gps" ? "New places give new critters. Your location stays on this phone, and it's saved only as a scrambled number." : "Critterlink isn't using your location, so you're always in the same place."}</p>
-  <button data-act="${gps === "gps" ? "gpsoff" : "gpson"}" style="margin-top:8px;width:100%">${gps === "gps" ? "Stop using my location" : "Use my location"}</button>
+  <h2>Your look</h2><div class="looks">${LOOKS.map((l, i) => `<button data-act="wear" data-i="${i}" aria-pressed="${world.s.look === i}" aria-label="Look ${i + 1}"><img alt="" src="${lookPic(i)}"></button>`).join("")}</div>
   <h2>Record</h2><p>${S.wins} won and ${S.losses} lost against friends. ${S.tier[0] + S.tier.slice(1).toLowerCase()} rank, ${S.rank} points.</p>
   ${installer ? `<button class="main" data-act="install" style="margin-top:20px;width:100%">Add to Home Screen</button>` : ""}
   <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
@@ -152,7 +158,7 @@ function overlay() {
   }
   if (S.link === 6) return sheet(`${esc(S.linkName)} typed your code`, `<p>Is that who you gave it to? You'll be able to chat, battle and trade.</p><button class="main" data-act="linkyes">Yes, link us</button><button data-act="linkno">No</button>`);
   if (S.link === 2) return sheet(`This is ${esc(S.linkName)}'s code`, `<p>Link with them? They get asked too.</p><button class="main" data-act="linkyes">Link</button><button data-act="linkno">Cancel</button>`);
-  if (ask === "where") return sheet("Where are you?", `<p>Critters live in real places. With your location on, every few streets is somewhere new, with its own critters.</p><p class="small">Your location never leaves this phone, and it's saved only as a scrambled number.</p><button class="main" data-act="gpson">Use my location</button><button data-act="gpsno">Stay in one place</button>`);
+  if (talk) return sheet(talk.name, `<p class="said">${talk.say}</p>${talk.map ? `<canvas class="chart" id="chart" role="img" aria-label="Map of the Reach"></canvas>` : ""}${talk.yes ? `<button class="main" data-act="talkyes">${talk.yes}</button><button data-act="talkno">${talk.no}</button>` : `<button class="main" data-act="talkno">${talk.no}</button>`}`);
   if (ask && ask.give !== undefined) { const c = S.team[ask.give]; return sheet(`Offer ${esc(c.n)}`, `<div class="swap"><div>${img(c)}<br>${kind(c)}</div></div><button class="main" data-act="offer" data-i="0">Trade for one of theirs</button><button data-act="offer" data-i="1">Give as a gift</button><button class="quiet" data-act="close">Back</button>`); }
   if (ask && ask.c) {
     const c = ask.c, k = ask.k, i = +k.slice(1), max = Math.max(c.hp || 0, c.atk || 0, c.def || 0, c.spd || 0, 60);
@@ -165,23 +171,24 @@ function overlay() {
 }
 
 // ---- drawing pages: only what changed, and never under a finger ----
-const ICON = { home: "M4 11h2V9h2V7h2V5h4v2h2v2h2v2h2v9h-7v-6h-2v6H4z", critters: "M9 11h6v2h2v2h1v4h-3v1H9v-1H6v-4h1v-2h2zM4 9h3v4H4zM17 9h3v4h-3zM8 4h3v5H8zM13 4h3v5h-3z", friends: "M6 5h5v5H6zM14 7h4v4h-4zM4 12h9v7H4zM14 13h6v6h-6z", more: "M4 5h16v3H4zM4 11h16v3H4zM4 17h16v3H4z" };
+const ICON = { world: "M3 5h6v2h6V5h6v14h-6v-2H9v2H3zM5 7v10h2V7zM11 9v6h2V9zM17 7v10h2V7z", home: "M4 11h2V9h2V7h2V5h4v2h2v2h2v2h2v9h-7v-6h-2v6H4z", critters: "M9 11h6v2h2v2h1v4h-3v1H9v-1H6v-4h1v-2h2zM4 9h3v4H4zM17 9h3v4h-3zM8 4h3v5H8zM13 4h3v5h-3z", friends: "M6 5h5v5H6zM14 7h4v4h-4zM4 12h9v7H4zM14 13h6v6h-6z", more: "M4 5h16v3H4zM4 11h16v3H4zM4 17h16v3H4z" };
 let last = {}, held = false, holdTimer = 0;
 function put(el, k, html) { if (last[k] === html) return false; last[k] = html; const f = el.contains(document.activeElement) ? document.activeElement : null, key = f && f.dataset.act ? `[data-act="${f.dataset.act}"]${f.dataset.i !== undefined ? `[data-i="${f.dataset.i}"]` : ""}` : null; el.innerHTML = html; if (key) el.querySelector(key)?.focus({ preventScroll: true }); return true; }
-function mode() { return !S ? "" : apple && !installed && !keep.get("clHere") && S.egg && !S.taps ? "install" : restoring || !line.ticket ? "lock" : S.egg ? "egg" : S.fight ? "fight" : tab; }
+function mode() { return !S ? "" : apple && !installed && !keep.get("clHere") && S.egg && !S.taps ? "install" : restoring || !line.ticket ? "lock" : S.egg ? "egg" : S.fight ? "fight" : S.wild ? "wild" : tab; }
 let pageKey = "";
 function render() {
   S = eng.state();
   S.news.forEach(n => { const f = tab === "friends" && !S.fight && S.friends[friend]; if (!f || !n.startsWith(f.n + ": ")) toast(n); });
   if (saves.failed && !render.told) { render.told = true; toast("This phone couldn't save. Free up some space, or you may lose progress."); }
   if (friend >= 0 && !S.friends[friend]) friend = -1;
+  if (world) { const on = S.friends.filter(f => f.on), k = on.map(f => f.i + (f.c ? "," + f.c.skin + f.c.st : "")).join(); if (k !== render.on) { render.on = k; world.setFriends(on.map(f => ({ friend: f.i, name: f.n, c: f.c }))); } }
   const m = mode(), key = m + seg + friend;
   if (held) return;
   const typing = document.activeElement?.tagName === "INPUT" && view.contains(document.activeElement) && key === pageKey;
-  view.className = ["install", "lock", "egg", "home", "fight"].includes(m) ? "scene" : "";
+  view.className = ["install", "lock", "egg", "home", "fight", "wild", "world"].includes(m) ? "scene" : "";
   if (!typing) {
     const page = view.querySelector(".page"), top = key === pageKey && page ? page.scrollTop : 0, log = view.querySelector(".log"), low = !log || log.scrollHeight - log.scrollTop - log.clientHeight < 60 || key !== pageKey;
-    if (put(view, "view", { install: installPage, lock: lockPage, egg: eggPage, home: homePage, fight: fightPage, critters: crittersPage, friends: friendsPage, more: morePage }[m]())) {
+    if (put(view, "view", { install: installPage, lock: lockPage, egg: eggPage, home: homePage, wild: wildPage, world: worldPage, fight: fightPage, critters: crittersPage, friends: friendsPage, more: morePage }[m]())) {
       if (top && view.querySelector(".page")) view.querySelector(".page").scrollTop = top;
       const l = view.querySelector(".log"); if (l && low) l.scrollTop = l.scrollHeight;
     }
@@ -189,15 +196,19 @@ function render() {
   pageKey = key;
   if (m === "friends" && friend >= 0 && S.friends[friend].unread && !document.hidden) x.chat_read(friend);
   $("chatbar").hidden = !(m === "friends" && friend >= 0);
-  const bar = ["home", "critters", "friends", "more"].includes(m);
+  $("deck").hidden = $("world").hidden = m !== "world";
+  if (m !== "world") pad(null);
+  const bar = ["world", "home", "critters", "friends", "more"].includes(m);
   tabs.hidden = !bar;
   tabs.style.background = m === "home" ? "none" : "";
-  if (bar) put(tabs, "tabs", [["home", "Home"], ["critters", "Critters"], ["friends", "Friends"], ["more", "More"]].map(([k, t]) => `<button data-act="tab" data-i="${k}"${m === k ? ' aria-current="page"' : ""}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" shape-rendering="crispEdges"><path d="${ICON[k]}"/></svg>${t}${k === "friends" && S.unread ? `<span class="count">${S.unread}</span>` : ""}</button>`).join(""));
+  if (bar) put(tabs, "tabs", [["world", "World"], ["home", "Care"], ["critters", "Critters"], ["friends", "Friends"], ["more", "More"]].map(([k, t]) => `<button data-act="tab" data-i="${k}"${m === k ? ' aria-current="page"' : ""}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" shape-rendering="crispEdges"><path d="${ICON[k]}"/></svg>${t}${k === "friends" && S.unread ? `<span class="count">${S.unread}</span>` : ""}</button>`).join(""));
   const o = m === "install" || m === "lock" || m === "egg" ? "" : overlay(), was = over.hidden;
   put(over, "over", o);
   over.hidden = !o;
   if (was && o) (over.querySelector(".main") || over.querySelector("button"))?.focus({ preventScroll: true });
-  view.inert = tabs.inert = !!o;
+  view.inert = tabs.inert = $("deck").inert = !!o;
+  if (o) pad(null);
+  if ($("chart") && !$("chart").dataset.done) { $("chart").dataset.done = 1; world.chart($("chart")); }
 }
 let toasts = [], toastOn = 0;
 function toast(t) { toasts.push(t); if (!toastOn) nextToast(); }
@@ -212,12 +223,14 @@ function layout() {
   const r = $("app").getBoundingClientRect();
   const probe = tabs.hidden ? 60 : tabs.offsetHeight || 60;
   at.W = r.width; at.H = r.height;
-  const m = mode(), low = { install: 306, lock: restoring ? 290 : 322, egg: 190 }[m];  // how much soil the controls need
+  const m = mode(), low = { install: 306, lock: restoring ? 290 : 322, egg: 190, fight: 190, wild: 190 }[m];  // how much soil the controls need
   at.lay = m + restoring;
   at.ground = Math.round((r.height - (low ? low + safeBottom() : probe + 176) - 68) / 4) * 4;
   scene.width = Math.ceil(r.width / 4); scene.height = Math.ceil(r.height / 4);
   stage.width = Math.ceil(r.width / 2); stage.height = Math.ceil(r.height / 2);
   at.key = "";
+  const d = $("deck").offsetHeight || (r.height <= 700 ? 172 : 196), wh = r.height - (tabs.offsetHeight || 60 + safeBottom()) - d, dpr = devicePixelRatio || 1, k = Math.max(1, Math.round(r.width * dpr / 325)), c = $("world");  // whole screen dots to every dot of art
+  c.width = Math.ceil(r.width * dpr / k); c.height = Math.ceil(wh * dpr / k); c.style.width = c.width * k / dpr + "px"; c.style.height = c.height * k / dpr + "px";
 }
 const fx = { turn: -1, acts: null, i: 0, from: 0, hp: null, say: "" };
 function put1(p, cx, bottom) {  // the creature the core just drew, standing here (in stage pixels)
@@ -257,12 +270,22 @@ let drawn = 0;
 function frame(t) {
   requestAnimationFrame(frame);
   if (!S || document.hidden) return;
-  const m = mode(), on = ["install", "lock", "egg", "home", "fight"].includes(m);
+  const m = mode(), on = ["install", "lock", "egg", "home", "fight", "wild"].includes(m);
+  if (m === "world" && world && at.W) {
+    if (at.lay !== m + restoring) { layout(); render(); }
+    if (!talk && !S.with && !$("wipe") && over.hidden) world.tick(t); else world.last = t;
+    if (t - drawn < 24) return;
+    drawn = t;
+    world.draw(t, +(debug.get("min") || S.min), { calm: calm.matches, pet: walker, partner });
+    const a = world.facing(), b = $("actBtn"), w = a ? { folk: "Talk", friend: "Talk", stone: "Look", sign: "Read", gate: "Look", fire: "Warm up" }[a.kind] : "";
+    if (b.dataset.w !== w) { b.dataset.w = w; b.textContent = w || "Look"; b.className = w ? "on" : ""; b.disabled = !w; }
+    return;
+  }
   stage.style.visibility = scene.style.visibility = on ? "" : "hidden";
   if (!on || t - drawn < (calm.matches && m !== "fight" ? 500 : 45)) return;
   drawn = t;
   if (at.lay !== m + restoring) { layout(); render(); }
-  const biome = S.place ? S.place.biome : 0, min = +(debug.get("min") || S.min), bi = +(debug.get("biome") || biome), key = [bi, Math.floor(min / 10), at.W, at.H].join();
+  const biome = S.place ? S.place.biome : 0, min = S.place && S.place.zone === 18 ? 30 : +(debug.get("min") || S.min), bi = +(debug.get("biome") || biome), key = [bi, Math.floor(min / 10), at.W, at.H].join();
   if (key !== at.key) {
     const p = paint(scene, bi, min, at.ground / 4);
     at.key = key; at.stars = p.stars;
@@ -276,7 +299,7 @@ function frame(t) {
   if (m === "install" || m === "lock" || m === "egg") { const w = wobble && t - wobble < 420 ? Math.round(5 * Math.sin((t - wobble) / 38) * (1 - (t - wobble) / 420)) : 0; put1(x.draw_egg(S.dna, S.taps, w), W / 2, by + 6); return; }
   if (m === "fight") { fightDraw(t, by); return; }
   const c = S.lead, w = S.wild;
-  if (w) { put1(x.draw(c.skin, c.st, 1, calm.matches ? 1500 : t, 96, 0, 1, 0, -1), W * .26, by + 8); put1(x.draw(w.c.skin, w.c.st, 1, calm.matches ? 1500 : t + 900, 96, 0, -1, 0, -1), W * .74, by + 1); return; }
+  if (m === "wild") { put1(x.draw(c.skin, c.st, 1, calm.matches ? 1500 : t, 96, 0, 1, 0, -1), W * .26, by + 8); put1(x.draw(w.c.skin, w.c.st, 1, calm.matches ? 1500 : t + 900, 96, 0, -1, 0, -1), W * .74, by + 1); return; }
   const ev = x.evolving(), eat = x.eating();
   let pose = 1, pt = calm.matches ? 1500 : t, mood = S.mood;
   if (ev) { pose = 8; pt = ev % 10000 - 1; mood = Math.floor(ev / 10000) || 1; }
@@ -287,26 +310,91 @@ function frame(t) {
 }
 let wobble = 0, hop = 0, touched = 0;
 const debug = new URLSearchParams(location.hostname === "localhost" ? location.hash.slice(1) : "");  // for tests only
+if (location.hostname === "localhost") window.test = { get world() { return world; }, get S() { return S; }, pad, get x() { return x; }, put: (x1, y1) => { world.s.x = x1; world.s.y = y1; world.settle(); world.look(); } };
 
-// ---- where you are ----
-let spot = null, watching = null, salt;
-async function moved(p) {
-  const now = { lat: p.coords.latitude, lon: p.coords.longitude };
-  if (p.coords.accuracy > 1500) return;
-  if (spot && metres(spot, now) < 240) return;  // still about here
-  spot = await cellOf(now.lat, now.lon, salt);
-  x.arrive(spot.cell);
-  render();
+// ---- out in the world ----
+const walkPic = document.createElement("canvas"); walkPic.width = walkPic.height = 192;
+function walker(g, cx, bottom, moving) {  // the one that's out with you, a step behind
+  const c = S.lead, t = performance.now(), hop2 = moving && !calm.matches ? Math.abs(Math.sin(t / 95)) * 5 : 0;
+  walkPic.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(eng.picture(x.draw(c.skin, c.st, 0, calm.matches || moving ? 0 : t, 64, 0, 1, 0, -1))), 192, 192), 0, 0);
+  g.drawImage(walkPic, 64, 92, 64, 84, Math.round(cx - 32), Math.round(bottom - 84 - hop2), 64, 84);
 }
-function whereOn() {
-  if (keep.get("clPlace") !== "gps") { if (keep.get("clPlace") === "none") x.arrive(0); return; }
-  if (watching !== null || !navigator.geolocation) return;
-  watching = navigator.geolocation.watchPosition(moved, e => {
-    if (e.code === 1) { keep.set("clPlace", "none"); whereOff(); x.arrive(0); toast("Location is off for Critterlink, so you're staying in one place."); render(); }
-    else if (!S.place) x.arrive(0);
-  }, { enableHighAccuracy: false, maximumAge: 60000, timeout: 30000 });
+const seenPics = new Map();
+function partner(g, p, cx, bottom) {  // a friend's critter, by the fire with them
+  if (!p.c) return;
+  const k = p.c.skin + "," + p.c.st;
+  let im = seenPics.get(k);
+  if (!im) { im = new Image(); im.src = pic(p.c.skin, p.c.st); seenPics.set(k, im); }
+  if (im.complete && im.width) g.drawImage(im, Math.round(cx - im.width / 2), Math.round(bottom - im.height));
 }
-function whereOff() { if (watching !== null) navigator.geolocation.clearWatch(watching); watching = null; spot = null; }
+const today = () => Math.floor(Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()) / 86400000);
+const keepWorld = () => saves.put("world", new TextEncoder().encode(JSON.stringify(world.s)));
+const say = (name, text, yes, no, go) => { talk = { name, say: text, yes, no: no || "OK", go }; };
+function startWorld() {
+  if (world) return;
+  let old = null;
+  try { const u = saves.get("world"); if (u) old = JSON.parse(new TextDecoder().decode(u)); } catch (e) {}
+  world = new World($("world"), {
+    save: keepWorld,
+    zone: z => x.arrive(z),
+    fresh: p => world.s.beat[p.id] !== today(),
+    meet: () => wipe(() => { x.meet(); }),
+  }, old);
+  world.look();
+  if (!old) { keepWorld(); say("The Reach", `${S.lead.lv < 2 && !S.team.length ? `${esc(S.lead.n)} climbs out of the egg and onto your boot, as if you'd both agreed on this already.` : `${esc(S.lead.n)} has been restless for days. Now you know why: there's a whole country out here.`}<br><br>You're at a campfire where six roads meet. The old man beside it looks like he's been expecting you.`, "", "Look around"); }
+}
+function wipe(then) {
+  const el = document.createElement("div"); el.id = "wipe"; el.innerHTML = "<i></i>".repeat(8);
+  [...el.children].forEach((b, i) => { b.style.top = i * 12.5 + "%"; });
+  $("app").append(el);
+  setTimeout(() => { then(); render(); el.remove(); }, calm.matches ? 60 : 460);
+}
+function fightWith(p) {
+  const n = [0, 1, 2, 3, 4, 5].filter(i => world.s.lit >> i & 1).length, kept = p.keeper !== undefined;
+  let seed = 7; for (const c of p.id) seed = Math.imul(seed, 31) + c.charCodeAt(0) | 0;
+  const go = i => wipe(() => { if (x.duel(i, seed >>> 0, kept ? 1 + (n >> 1) : p.at[1] > .6 ? 1 : 0)) duel = p; });
+  if (S.team.length) pickOne("Who goes?", true, go); else go(-1);
+}
+function meetSomeone(a) {
+  world.want = null;
+  if (a.kind === "friend") { tab = "friends"; friend = a.f.friend; return; }
+  if (a.kind === "sign") { say("A signpost", `This road goes to the ${LANDS[a.land]}.`); return; }
+  if (a.kind === "fire") { say("The campfire", `${esc(S.lead.n)} stretches out and stares into it. Friends who are online gather here.`); return; }
+  if (a.kind === "stone") { say(`The ${LANDS[a.land]} stone`, world.s.lit >> a.land & 1 ? "It's warm, and it hums very quietly." : "It's cold and dark, with a ring and three dots carved into it. The keeper beside it is watching you."); return; }
+  if (a.kind === "gate") {
+    const n = [0, 1, 2, 3, 4, 5].filter(i => world.s.lit >> i & 1).length;
+    if (world.s.far) say("The arch", "You can see the village fire through it.", "Go back", "Stay", () => wipe(() => world.go(0)));
+    else if (n === 6) say("The arch", "There are stars inside it, and none of them are yours.", "Step through", "Not yet", () => wipe(() => world.go(1)));
+    else say("The arch", `Dark stone, with six small hollows along the top. ${n ? n + (n === 1 ? " is" : " are") + " glowing." : "All of them are dark."}`);
+    return;
+  }
+  const p = a.f;
+  if (p.say) { say(p.name, p.say([0, 1, 2, 3, 4, 5].filter(i => world.s.lit >> i & 1).length)); return; }
+  if (p.keeper !== undefined && world.s.lit >> p.keeper & 1 && world.s.beat[p.id] === today()) { say(p.name, p.win); return; }
+  if (p.keeper === undefined && world.s.beat[p.id] === today()) { say(p.name, p.win + " Come by tomorrow and we'll go again."); return; }
+  say(p.name, p.keeper !== undefined && world.s.lit >> p.keeper & 1 ? "Back again? The stone's lit, but I could use the exercise." : p.hi, "Battle", "Not now", () => fightWith(p));
+}
+function afterDuel(won) {
+  const p = duel; duel = null;
+  if (won) {
+    world.s.beat[p.id] = today();
+    if (p.keeper !== undefined && !(world.s.lit >> p.keeper & 1)) { world.s.lit |= 1 << p.keeper; toast(`The ${LANDS[p.keeper]} stone is lit!`); }
+    keepWorld();
+  }
+  say(p.name, won ? p.win : p.lose);
+}
+// the pad: hold a side, or slide from one to another
+let padOn = null;
+function pad(d) { if (world) world.want = d; if (d === padOn) return; padOn = d; $("pad").querySelectorAll("i").forEach(i => i.classList.toggle("on", i.className[0] === (d || "-")[0])); }
+const padAt = e => { const r = $("pad").getBoundingClientRect(), dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2; pad(Math.hypot(dx, dy) < 14 ? null : Math.abs(dx) > Math.abs(dy) ? dx < 0 ? "left" : "right" : dy < 0 ? "up" : "down"); };
+$("pad").addEventListener("pointerdown", e => { e.preventDefault(); $("pad").setPointerCapture(e.pointerId); padAt(e); });
+$("pad").addEventListener("pointermove", e => { if ($("pad").hasPointerCapture(e.pointerId)) padAt(e); });
+for (const k of ["pointerup", "pointercancel", "lostpointercapture"]) $("pad").addEventListener(k, () => pad(null));
+for (const k of ["touchstart", "contextmenu"]) $("deck").addEventListener(k, e => { if (e.target.closest("#pad") || k === "contextmenu") e.preventDefault(); }, { passive: false });
+const KEY = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", w: "up", s: "down", a: "left", d: "right" };
+document.addEventListener("keydown", e => { if (!S || mode() !== "world" || !over.hidden || e.metaKey || e.ctrlKey) return; if (KEY[e.key]) { e.preventDefault(); pad(KEY[e.key]); } if ((e.key === " " || e.key === "e") && document.activeElement?.tagName !== "BUTTON") { e.preventDefault(); $("actBtn").click(); } });
+document.addEventListener("keyup", e => { if (KEY[e.key] && padOn === KEY[e.key]) pad(null); });
+addEventListener("blur", () => pad(null));
 
 // ---- what buttons do ----
 const pickOne = (title, lead, go) => { picker = { title, lead, go }; };
@@ -331,18 +419,17 @@ const acts = {
     if (r === "ok") { gone = true; location.reload(); return; }
     lockSay = { code: "The code has 16 letters and numbers.", none: "No backup matches that code.", wait: "Too many wrong tries. Wait an hour.", net: "Couldn't reach the server. Try again in a minute." }[r];
   },
-  egg() { wobble = performance.now(); navigator.vibrate?.(20); if (x.egg_tap()) { hop = performance.now(); x.set_name(eng.give(val("nameIn") || S.name)); S = eng.state(); toast(`${S.lead.n} hatched!`); } },
+  egg() { wobble = performance.now(); navigator.vibrate?.(20); if (x.egg_tap()) { hop = performance.now(); x.set_name(eng.give(val("nameIn") || S.name)); S = eng.state(); toast(`${S.lead.n} hatched!`); tab = "world"; startWorld(); } },
   name() { const n = val("nameIn"); if (n) { x.set_name(eng.give(n)); toast("Name saved"); document.activeElement?.blur(); } },
   tab(i) { tab = i; friend = -1; note = ""; ask = null; }, seg(i) { seg = i; },
   feed() { if (!x.feed()) toast(`${S.lead.n} is full`); },
   play() { if (x.play()) hop = performance.now(); else if (S.food < 5) toast(`${S.lead.n} is too hungry to play`); },
-  look() {
-    if (!S.place) { if (keep.get("clPlace")) { toast("Finding out where you are"); whereOn(); } else ask = "where"; return; }
-    if (!x.look()) toast("Nothing yet");
-  },
-  gpson() { keep.set("clPlace", "gps"); ask = null; whereOn(); }, gpsno() { keep.set("clPlace", "none"); ask = null; whereOn(); }, gpsoff() { whereOff(); keep.set("clPlace", "none"); x.arrive(0); },
+  look() { const a = world.facing(); if (a) meetSomeone(a); },
+  map() { talk = { name: "The Reach", say: world.s.far ? "You're somewhere that isn't on it." : "White is you, orange is the campfire. Lit stones are gold. Places you haven't been are dark.", map: true, no: "Close" }; },
+  talkyes() { const t = talk; talk = null; t.go(); }, talkno() { talk = null; },
+  keep(i) { x.keep(+i); }, wear(i) { world.s.look = +i; keepWorld(); },
   wfight(i) { x.wild_fight(+i); }, wpick() { pickOne("Who goes?", true, i => x.wild_fight(i)); }, wleave() { x.wild_leave(); },
-  move(i) { x.move(+i); }, fclose() { x.fight_close(); },
+  move(i) { x.move(+i); }, fclose() { const f = S.fight; x.fight_close(); if (f.npc && duel) afterDuel(!!f.won); else duel = null; },
   critter(k) { const c = k === "lead" ? S.lead : k[0] === "t" ? S.team[+k.slice(1)] : eng.json("box_json")[+k.slice(1)]; ask = { k, c }; },
   close() { ask = null; }, sure() { ask.sure = true; },
   lead(i) { x.lead(+i); ask = null; toast(`${eng.state().lead.n} is out with you now`); }, tobox(i) { if (S.box >= 60) toast("Your box is full"); x.to_box(+i); ask = null; }, toteam(i) { x.to_team(+i); ask = null; }, letgo(i) { x.let_go(+i); ask = null; },
@@ -391,8 +478,6 @@ function beat() {
 }
 async function main() {
   saves = new Saves(localStorage);
-  salt = saves.get("salt");
-  if (!salt) { salt = crypto.getRandomValues(new Uint8Array(16)); saves.put("salt", salt); }
   const t0 = Date.now() - 1000;
   eng = await new Engine(saves, { now: () => Date.now() - t0 }).start(await (await fetch("game.wasm")).arrayBuffer());
   x = eng.x;
@@ -401,15 +486,14 @@ async function main() {
   backup = new Backup(line, saves);
   fetch("../board.txt", { cache: "no-cache" }).then(r => r.ok ? r.text() : "").then(t => { t = t.trim(); if (/^https:\/\//.test(t) || debug.get("server")) { line.server = debug.get("server") || t; keep.set("clServer", line.server); } }).catch(() => {});
   S = eng.state();
+  if (!S.egg) startWorld();
   layout(); render(); layout();
   addEventListener("resize", () => { if (document.activeElement?.tagName !== "INPUT") layout(); });
-  if (!S.egg) whereOn();
   setInterval(beat, 250);
   requestAnimationFrame(frame);
   document.addEventListener("visibilitychange", () => {
     if (gone) return;
-    if (document.hidden) { x.tick(); line.leaving(); if (saves.touched && !S.egg && Date.now() - savedAt > 60000) { savedAt = Date.now(); backup.save(); } if (watching !== null) { navigator.geolocation.clearWatch(watching); watching = null; } }
-    else if (!S.egg) whereOn();
+    if (document.hidden) { x.tick(); line.leaving(); if (saves.touched && !S.egg && Date.now() - savedAt > 60000) { savedAt = Date.now(); backup.save(); } if (world) keepWorld(); }
   });
   navigator.storage?.persist?.();
 }

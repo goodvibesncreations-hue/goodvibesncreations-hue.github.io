@@ -50,6 +50,30 @@ input::placeholder { color: #9297c0; }
 #egg { position: absolute; left: 50%; transform: translateX(-50%); width: 220px; height: 230px; background: none; }
 #egg:active { transform: translateX(-50%); }
 
+/* the world: a screen, and the controls under it */
+#world { position: absolute; left: 0; top: 0; width: 100%; background: #12152c; }
+#deck { position: absolute; left: 0; right: 0; bottom: var(--tabs); height: 196px; background: #1b1f3b; border-top: 6px solid #12152c; touch-action: none; user-select: none; -webkit-user-select: none; }
+#pad { position: absolute; left: 18px; top: 16px; width: 156px; height: 156px; touch-action: none; }
+#pad i { position: absolute; width: 54px; height: 54px; background: var(--raise); }
+#pad::before { content: ""; position: absolute; left: 51px; top: 51px; width: 54px; height: 54px; background: var(--raise); }
+#pad i::after { content: ""; position: absolute; left: 19px; top: 19px; border: 8px solid transparent; }
+#pad .u { left: 51px; top: 0; border-radius: 10px 10px 0 0; } #pad .u::after { border-bottom-color: var(--dim); top: 11px; }
+#pad .d { left: 51px; bottom: 0; border-radius: 0 0 10px 10px; } #pad .d::after { border-top-color: var(--dim); top: 27px; }
+#pad .l { left: 0; top: 51px; border-radius: 10px 0 0 10px; } #pad .l::after { border-right-color: var(--dim); left: 11px; }
+#pad .r { right: 0; top: 51px; border-radius: 0 10px 10px 0; } #pad .r::after { border-left-color: var(--dim); left: 27px; }
+#pad .on { background: var(--line); }
+#actBtn { position: absolute; right: 22px; top: 30px; width: 104px; height: 104px; border-radius: 52px; }
+#actBtn.on { background: var(--gold); color: #1b1f3b; }
+#mapBtn { position: absolute; right: 142px; bottom: 14px; min-height: 44px; padding: 8px 16px; }
+#wipe { position: absolute; inset: 0; pointer-events: none; }
+#wipe i { position: absolute; left: 0; right: 0; height: 12.6%; background: #12152c; animation: wipe .42s steps(8) both; }
+#wipe i:nth-child(odd) { transform-origin: left; } #wipe i:nth-child(even) { transform-origin: right; }
+@keyframes wipe { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.said { font-size: 19px; line-height: 1.45; }
+.chart { width: 100%; image-rendering: pixelated; }
+.looks { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.looks button { padding: 6px 0; } .looks button[aria-pressed=true] { background: var(--gold); } .looks img { height: 48px; image-rendering: pixelated; vertical-align: bottom; }
+
 /* a fight */
 .side { width: 45%; }
 .side .bar { margin-top: 6px; height: 12px; }
@@ -92,7 +116,7 @@ input::placeholder { color: #9297c0; }
 .log span { display: block; font-size: 13px; color: var(--dim); }
 #chatbar { position: absolute; left: 0; right: 0; bottom: var(--tabs); padding: 8px 20px 10px; display: flex; gap: 8px; background: var(--night); }
 
-#tabs { position: absolute; left: 0; right: 0; bottom: 0; height: var(--tabs); padding: 0 12px var(--safe); display: flex; background: #12152c; }
+#tabs { position: absolute; left: 0; right: 0; bottom: 0; height: var(--tabs); padding: 0 4px var(--safe); display: flex; background: #12152c; }
 #tabs button { flex: 1; background: none; padding: 4px; font-weight: 400; font-size: 15px; color: var(--dim); display: grid; justify-items: center; align-content: center; gap: 3px; position: relative; }
 #tabs button[aria-current=page] { color: var(--gold); font-weight: 700; }
 #tabs svg { width: 24px; height: 24px; }
@@ -107,6 +131,8 @@ input::placeholder { color: #9297c0; }
 #toast { position: absolute; left: 20px; right: 20px; top: calc(136px + env(safe-area-inset-top, 0px)); padding: 12px 14px; background: var(--text); color: #1b1f3b; font-weight: 700; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .2s; }
 #toast.on { opacity: 1; }
 #view:not(.scene) ~ #toast { top: auto; bottom: calc(var(--tabs) + 12px); }
+#deck:not([hidden]) ~ #toast { top: calc(58px + env(safe-area-inset-top, 0px)) !important; bottom: auto !important; padding: 8px 12px; }
 #over:not([hidden]) ~ #toast { top: calc(20px + env(safe-area-inset-top, 0px)); bottom: auto; }
+@media (max-height: 700px) { #deck { height: 172px; } #pad { top: 6px; left: 12px; } #actBtn { top: 16px; } }
 @media (max-height: 620px) { h1 { font-size: 34px; } .soil { gap: 8px; } .moves button { min-height: 50px; } }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } button:active { transform: none; } }
+@media (prefers-reduced-motion: reduce) { #wipe i { animation-duration: .01s; } * { transition: none !important; } button:active { transform: none; } }
