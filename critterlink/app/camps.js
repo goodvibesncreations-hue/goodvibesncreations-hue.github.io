@@ -54,12 +54,13 @@ export class Camps {
       if (gone.length) q.w = gone.map(b => [b, ""]);
       else if (push) q.w = await Promise.all(keys.map(async x => [x.a.box, await this.seal(x.a.k, this.k.look())]));
       if (out.length) q.g = out.map(o => o.d);
+      const unsure = out.filter(o => o.sent); for (const o of out) o.sent = 1; if (out.length) this.k.keep();  // (from here on, it may be there)
       if (look) { q.m = keys.map(x => x.b.gift); q.a = q.m.map(b => this.acks[b] || 0); this.asked = now; }
       const t = await this.ask(q);
       if (t) {
         if (gone.length) C.drop = C.drop.filter(b => !gone.includes(b)); else if (push) { this.last = mine; this.pushed = now; }
         const G = t.find(l => l.startsWith("G "));
-        if (out.length && G) { C.out = C.out.filter(o => !out.includes(o)); out.forEach((o, i) => { if (G[2 + i] !== "1" && o.k) this.k.back(o); }); }
+        if (out.length && G) { C.out = C.out.filter(o => !out.includes(o)); out.forEach((o, i) => { if (G[2 + i] === "1") return; if (unsure.includes(o)) C.out.push(o); else if (o.k) this.k.back(o); }); }  // no room: it comes back, unless an earlier try might have got through
         if (look) this.acks = {};
         const came = [];
         for (const l of t) if (l.startsWith("M ")) {

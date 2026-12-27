@@ -81,6 +81,9 @@ async function score(env, req, now) {
   if (!(await signed(env, "score", body, req.headers.get("x-sign")))) return text("ERR not a Critterlink watch", 403);
   let p;
   try { p = JSON.parse(body); } catch (e) { return text("ERR bad", 400); }
+  return scoreTurn(env, p, now);
+}
+async function scoreTurn(env, p, now) {
   if (!p || typeof p.id !== "string" || !/^[0-9a-f]{16}$/.test(p.id)) return text("ERR bad", 400);
   await setup(env);
   const week = thisWeek(now);
@@ -305,6 +308,12 @@ async function app(env, req, now, what) {
   let q = null;
   try { q = JSON.parse(body); } catch (e) {}
   if (what === "camp") return camp(env, q, now);
+  if (what === "score") {  // the leaderboard: the app's place on it is worked out here, so nobody can send for somebody else
+    if (!q || typeof q !== "object" || Array.isArray(q)) return text("ERR bad", 400);
+    const me = hex(await appMac(env, "app-board", id)).slice(0, 16);
+    if (q.look === true) { await setup(env); return text(await mini(env, thisWeek(now), me)); }
+    return scoreTurn(env, { ...q, id: me, d: undefined }, now);
+  }
   if (!q || typeof q.proof !== "string" || !/^[0-9a-f]{64}$/.test(q.proof) || typeof q.data !== "string" || !/^[A-Za-z0-9+/=]{16,55000}$/.test(q.data)) return text("ERR bad", 400);
   await setupApp(env);
   const lock = hex(await crypto.subtle.digest("SHA-256", enc.encode("save|" + q.proof)));
@@ -332,7 +341,10 @@ async function camp(env, q, now) {
   m.forEach((box, i) => { if (a[i]) todo.push(db.prepare("DELETE FROM gifts WHERE box = ? AND n <= ?").bind(box, a[i])); });
   for (const [box, data] of w) todo.push(data ? db.prepare("INSERT INTO camps (box, at, data) VALUES (?1, ?2, ?3) ON CONFLICT(box) DO UPDATE SET at = ?2, data = ?3").bind(box, now, data) : db.prepare("DELETE FROM camps WHERE box = ?").bind(box));
   const first = todo.length;
-  for (const [box, data] of g) todo.push(db.prepare("INSERT INTO gifts (box, at, data) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM gifts WHERE box = ?1) < " + CAMP.most).bind(box, now, data));
+  for (const [box, data] of g) {  // (one that's sent again, because the answer got lost, is only kept once)
+    todo.push(db.prepare("SELECT n FROM gifts WHERE box = ?1 AND data = ?2 LIMIT 1").bind(box, data));
+    todo.push(db.prepare("INSERT INTO gifts (box, at, data) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM gifts WHERE box = ?1) < " + CAMP.most + " AND NOT EXISTS (SELECT 1 FROM gifts WHERE box = ?1 AND data = ?3)").bind(box, now, data));
+  }
   const read = todo.length;
   if (r) todo.push(db.prepare("SELECT at, data FROM camps WHERE box = ?").bind(r));
   if (m.length) todo.push(db.prepare("SELECT n, box, at, data FROM gifts WHERE box IN (" + m.map(() => "?").join(",") + ") ORDER BY n LIMIT 30").bind(...m));
@@ -341,7 +353,7 @@ async function camp(env, q, now) {
   try { res = await db.batch(todo); }
   catch (e) { if (!/no such table/.test(String(e))) throw e; await setupCamp(env); res = await db.batch(todo); }
   let out = "OK\n";
-  if (g.length) out += "G " + res.slice(first, read).map(x => x.meta.changes ? 1 : 0).join("") + "\n";
+  if (g.length) out += "G " + g.map((x, i) => res[first + i * 2].results.length || res[first + i * 2 + 1].meta.changes ? 1 : 0).join("") + "\n";
   if (r) for (const x of res[read].results) out += "C " + Math.max(0, Math.floor((now - x.at) / 1000)) + " " + x.data + "\n";
   if (m.length) for (const x of res[read + (r ? 1 : 0)].results) out += "M " + m.indexOf(x.box) + " " + x.n + " " + Math.max(0, Math.floor((now - x.at) / 1000)) + " " + x.data + "\n";
   if (Math.random() < 0.01) try { await db.batch(["camps", "gifts"].map(t => db.prepare("DELETE FROM " + t + " WHERE at < ?").bind(now - CAMP.days * 86400000))); } catch (e) {}
@@ -355,7 +367,7 @@ export default {
       if (req.method === "OPTIONS") return text("");
       if (req.method === "POST" && url.pathname === "/score") return await score(env, req, now);
       if (req.method === "POST" && url.pathname === "/net") return await net(env, req, now);
-      if (req.method === "POST" && /^\/app\/(unlock|restore|net|save|camp)$/.test(url.pathname)) return await app(env, req, now, url.pathname.slice(5));
+      if (req.method === "POST" && /^\/app\/(unlock|restore|net|save|camp|score)$/.test(url.pathname)) return await app(env, req, now, url.pathname.slice(5));
       if (req.method === "POST" && url.pathname === "/hide") return await hide(env, req, now);
       if (req.method === "POST" && url.pathname === "/request") return await request(env, req, now);
       if (req.method === "POST" && url.pathname === "/people") return await people(env, req, now);

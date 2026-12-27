@@ -5,6 +5,7 @@ import { World, person, dressed, thing, fits, furnPic, LANDS, LOOKS } from "./wo
 import { FURN, FORSALE, ROOMS, OWN, CAP, LOCKED, PALSAYS, NELLSAYS, PAGES } from "./rooms.js";
 import { ITEMS, BERRIES, OUTFITS, JOBS, CHEST } from "./jobs.js";
 import { Camps, GIFTS, cleanCamp } from "./camps.js";
+import { Games } from "./games.js";
 import { CORVIN, TEAM, CHAPTERS, AFTER, PAGE7, FISH, BOOT } from "./story.js";
 
 const $ = id => document.getElementById(id), view = $("view"), over = $("over"), tabs = $("tabs");
@@ -75,7 +76,7 @@ function homePage() {
   return `<div class="head"><div><h1>${esc(c.n)}</h1><p>${kind(c)}</p><p>${mood}</p></div></div>
   <div class="soil"><div class="meters">${meter("Food", S.food, "green")}${meter("Joy", S.joy, "pink")}${meter("Level", 100 * S.xp / S.next, "gold")}</div>
   ${S.event ? `<p class="small">${EVENT[S.event]}</p>` : ""}
-  <div class="row"><button data-act="feed"${S.food >= 100 ? " disabled" : ""}>Feed</button><button data-act="play">Play</button></div></div>`;
+  <div class="row"><button data-act="feed"${S.food >= 100 ? " disabled" : ""}>Feed</button><button data-act="play">Play</button><button data-act="games">Games</button></div></div>`;
 }
 const MOVE = ["", "attacks", "guards", "uses its special"];
 function fightPage() {
@@ -228,6 +229,7 @@ function render() {
   if (saves.failed && !render.told) { render.told = true; toast("This phone couldn't save. Free up some space, or you may lose progress."); }
   if (friend >= 0 && !S.friends[friend]) friend = -1;
   if (world) { const on = S.friends.filter(f => f.on), k = on.map(f => f.i + (f.c ? "," + f.c.skin + f.c.st : "")).join(); if (k !== render.on) { render.on = k; world.setFriends(on.map(f => ({ friend: f.i, name: f.n, c: f.c }))); } }
+  if (games && games.on && (S.fight || S.egg || mode() === "lock")) games.close();  // a friend's battle has begun
   const m = mode(), key = m + seg + friend;
   listen(m);
   if (m === "fight" && S.fight.step === 3 && !fx.done) { fx.done = true; if (!S.fight.lost) snd.fx(S.fight.won ? "win" : "lose"); }
@@ -372,7 +374,7 @@ function frame(t) {
 }
 let wobble = 0, hop = 0, touched = 0;
 const debug = new URLSearchParams(location.hostname === "localhost" ? location.hash.slice(1) : "");  // for tests only
-if (location.hostname === "localhost") window.test = { get world() { return world; }, get S() { return S; }, pad, get x() { return x; }, snd, put: (x1, y1) => { world.s.x = x1; world.s.y = y1; world.settle(); world.look(); } };
+if (location.hostname === "localhost") window.test = { get world() { return world; }, get games() { return games; }, get S() { return S; }, pad, get x() { return x; }, snd, put: (x1, y1) => { world.s.x = x1; world.s.y = y1; world.settle(); world.look(); } };
 
 // ---- out in the world ----
 const walkPic = document.createElement("canvas"); walkPic.width = walkPic.height = 192;
@@ -702,6 +704,17 @@ function startCamps() {
     back: o => { world.s.bag[o.k] = (world.s.bag[o.k] || 0) + 1; toast(`${o.to}'s mailbox is full. You've got your ${ITEMS[o.k].n.toLowerCase()} back.`); },
     came: l => { const C = world.s.camp; for (const g of l) { if (g.k) world.s.bag[g.k] = Math.min(99, (world.s.bag[g.k] || 0) + g.c); C.book = [[today(), g.by, g.k, g.c, g.note], ...C.book].slice(0, 20); } keepWorld(); came.push(...l); } });
 }
+// ---- the games, and the leaderboard ----
+let games = null, sentAt = 0, sentWhat = "", sentBack = null;
+async function board(what) {
+  const b = world.s.best, me = S.lead, line1 = what === "send" ? { name: S.name, creature: me.n, sp: me.sp, level: me.lv, caught: S.caught, rank: Math.min(9999, S.rank), steps: 0, week: 0, quick: b.quick || 0, snacks: b.snacks || 0, tries: b.tries || 0, maze: b.maze || 0 } : what;
+  const body = JSON.stringify(line1); if (body === sentWhat && sentBack && Date.now() - sentAt < 60000) return sentBack;  // (just had it)
+  try { const r = await line.ask("score", line.e.id + " " + line.ticket + "\n" + body), t = await r.text(); if (!r.ok) return t.includes("jump") ? t : null; sentWhat = body; sentAt = Date.now(); sentBack = t; return t; } catch (e) { return null; }
+}
+function openGames() {
+  games ??= new Games($("arcade"), { x, S: () => S, pic, esc, fx: (n, k) => snd.fx(n, k), keep: keepWorld, get best() { return world.s.best; }, reward: xp => x.game_reward(xp), feed: n => x.game_feed(n), board });
+  games.open();
+}
 // ---- fishing ----
 let hooked = 0;  // when the line last came out: the tap that ends it isn't a tap on whatever's behind
 function castAt(q) {
@@ -788,7 +801,7 @@ const acts = {
   map() { talk = { name: "The Reach", say: world.s.far ? "You're somewhere that isn't on it." : "White is you, orange is the campfire. Lit stones are gold. Places you haven't been are dark.", map: true, no: "Close" };
     if (job("jonah")?.done && !world.s.far) { talk.say = "White is you, orange is the campfire, gold is a lit stone. Whistle for Jonah to go to:"; talk.more = [["The village", () => ferry(-1)], ...LANDS.map((n, i) => [n, () => ferry(i), 0, i]).filter(q => world.s.lit >> q[3] & 1)]; } },
   talkmore(i) { const f = talk.more[+i][1]; talk = null; f(); },
-  visit() { visitCamp(friend); },
+  games() { openGames(); }, visit() { visitCamp(friend); },
   unfriend() {
     const f = S.friends[friend], i = friend; say(`Remove ${esc(f.n)}?`, "You won't be able to chat, battle, trade or visit each other. To be friends again, you'd link up with a new code.", "Remove", "Keep them", async () => {
       const raw = camps && f.dev === "phone" ? camps.raw(i, false) : null, box = raw && await camps.farewell(raw);
