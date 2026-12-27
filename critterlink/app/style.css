@@ -175,3 +175,4 @@ input::placeholder { color: #9297c0; }
 .chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .chips button { padding: 8px 2px; min-height: 44px; font-size: 15px; } .chips [aria-pressed=true] { background: var(--gold); color: #1b1f3b; }
 .rank { list-style: none; margin: 0; padding: 0; } .rank li { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid #343a70; } .rank i { font: 400 26px/1 Jersey, sans-serif; color: var(--dim); min-width: 28px; } .rank b { flex: 1; min-width: 0; overflow-wrap: anywhere; } .rank .me { color: var(--gold); }
 #arcade:not([hidden]) ~ #toast { top: auto; bottom: calc(88px + var(--safe)); pointer-events: none; }
+.twin { display: block; font-size: 14px; color: var(--dim); }

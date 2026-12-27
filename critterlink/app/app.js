@@ -68,7 +68,7 @@ function wildPage() {
   {
     const m = w.match > 0 ? "You're strong against it." : w.match < 0 ? "It's strong against you." : "An even match.";
     return `<div class="head"><div class="side"><h2>${esc(c.n)}</h2><p>Level ${c.lv}</p></div><div class="side right"><h2>${esc(w.c.n)}</h2><p>Level ${w.c.lv}</p></div></div>
-    <div class="soil low"><p class="tell">A wild ${w.c.sh ? "shiny " : ""}${w.c.space ? esc(w.c.space) : `<span class="${EL[w.c.el]}">${EL[w.c.el]}</span> critter`} was in the brush${w.new ? ". New to you!" : "."}<span class="small dim" style="font-weight:400">${m} Win, and you can ask it along.</span></p>
+    <div class="soil low"><p class="tell">A wild ${w.c.sh ? "shiny " : ""}${w.c.space ? esc(w.c.space) : `<span class="${EL[w.c.el]}">${EL[w.c.el]}</span> critter`} was in the brush${w.new ? ". New to you!" : w.own ? `, the same kind as your ${esc(w.own)}.` : "."}<span class="small dim" style="font-weight:400">${m} Win, and you can ask it along.</span></p>
     <div class="row"><button data-act="wleave">Let it be</button>${S.team.length ? `<button data-act="wpick">Choose who</button>` : ""}<button class="main" data-act="wfight" data-i="-1">Battle</button></div></div>`;
   }
 }
@@ -101,11 +101,13 @@ function worldPage() {
   return `<div class="head"><div><h2>${world.s.in ? ROOMS[world.s.in].t : S.place ? S.place.name : ""}</h2><p>${SKY[world.weather(landNow())] || ""}</p></div><div class="right"><p>${world.s.far ? "" : n === 6 ? "All six stones lit" : n + " of 6 stones lit"}</p><p>${coins(world.s.coins)}</p></div></div>`;
 }
 let dexSeen = "", dexHtml = "";
+// Two of a kind look alike, and only their names tell them apart: say so, or it looks like a mistake.
+const twin = (c, before) => { const t = before.find(q => q.skin === c.skin); return t ? `<span class="twin">Same kind as ${esc(t.n)}</span>` : ""; };
 function crittersPage() {
   const n = S.team.length;
   let b = "";
-  if (seg === "team") b = item(S.lead, "critter", "lead", " (out with you)") + S.team.map((c, i) => item(c, "critter", "t" + i)).join("") + `<p class="dim small" style="margin-top:12px">${n < 5 ? "Critters live in the tall brush. Beat one and you can ask it along." : "Your team is full. New ones go to the box."}</p>`;
-  if (seg === "box") { const l = eng.json("box_json"); b = l.map((c, i) => item(c, "critter", "b" + i)).join("") || `<p style="padding:20px 0">Your box is empty. It fills up when your team is full, or when you put someone in it.</p>`; }
+  if (seg === "team") { const l = [S.lead, ...S.team]; b = l.map((c, i) => item(c, "critter", i ? "t" + (i - 1) : "lead", (i ? "" : " (out with you)") + twin(c, l.slice(0, i)))).join("") + `<p class="dim small" style="margin-top:12px">${n < 5 ? "Critters live in the tall brush. Beat one and you can ask it along." : "Your team is full. New ones go to the box."}</p>`; }
+  if (seg === "box") { const l = eng.json("box_json"); b = l.map((c, i) => item(c, "critter", "b" + i, twin(c, [S.lead, ...S.team, ...l.slice(0, i)]))).join("") || `<p style="padding:20px 0">Your box is empty. It fills up when your team is full, or when you put someone in it.</p>`; }
   if (seg === "dex") {
     const k = S.caught + "," + S.seen;
     if (k !== dexSeen) { dexSeen = k; dexHtml = eng.json("dex_json").map((e, i) => e ? `<div><img class="pic" alt="" src="${pic(i, 3, e.got ? 0 : 1)}"><br>${esc(e.n)}</div>` : `<div><span class="none">?</span></div>`).join(""); }
@@ -154,7 +156,7 @@ function morePage() {
   <h2>Notifications</h2>${bellSwitch()}
   <h2>Record</h2><p>${S.wins} won and ${S.losses} lost against friends. ${S.tier[0] + S.tier.slice(1).toLowerCase()} rank, ${S.rank} points.</p>
   ${installer ? `<button class="main" data-act="install" style="margin-top:20px;width:100%">Add to Home Screen</button>` : ""}
-  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.27 (1d96)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
+  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.27 (0ab1)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
   <button class="quiet" data-act="restoreOn" style="padding-left:0">Bring back critters from a backup code</button></div>`;
 }
 
