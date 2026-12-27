@@ -70,6 +70,7 @@ input::placeholder { color: #9297c0; }
 .looks.fits { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 8px; } .fits button { font-size: 14px; font-weight: 400; } .fits button[aria-pressed=true] { color: #1b1f3b; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .fits img { display: block; margin: 0 auto 4px; }
 .thing { display: flex; align-items: center; gap: 12px; } .thing img { width: 40px; height: 40px; image-rendering: pixelated; flex: none; } .thing > span { flex: 1; min-width: 0; } .thing b { font: 400 24px/1 Jersey, Atkinson, sans-serif; display: block; }
 .thing button { flex: none; min-width: 76px; padding: 10px; }
+.thing .wide { width: 56px; object-fit: contain; }
 .got { display: flex; flex-wrap: wrap; gap: 6px 16px; } .got span { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; } .got img { width: 32px; height: 32px; image-rendering: pixelated; }
 #wipe { position: absolute; inset: 0; pointer-events: none; }
 #wipe i { position: absolute; left: 0; right: 0; height: 12.6%; background: #12152c; animation: wipe .42s steps(8) both; }
