@@ -1,4 +1,5 @@
 // What's in your bag, what you can wear, and the jobs people have for you.
+import { FISH, BOOT } from "./story.js";
 export const ITEMS = {
   sunberry: { n: "Sunberry", p: "Sunberries", land: 0, loves: 1, d: "Sweet and warm. Moss critters love them." },
   reedroot: { n: "Reed root", p: "Reed roots", land: 1, loves: 3, d: "Crunchy, a bit salty. Tide critters love them." },
@@ -12,12 +13,13 @@ export const ITEMS = {
   lantern: { n: "Saoirse's lantern", p: "Lanterns", job: true, d: "Dented, but it works." },
   parcel: { n: "Dev's parcel", p: "Parcels", job: true, d: "For Yuki, in the Deep Wilds. It rattles." },
   locket: { n: "Star locket", p: "Star lockets", job: true, d: "It's older than the arch looks." },
+  ...FISH, boot: BOOT,
 };
 export const BERRIES = ["sunberry", "reedroot", "firepepper", "pinenut", "wirecorn", "glowcap"];
 // coat, trousers, style: 5 a hood, 6 a straw hat, 7 a lamp helmet, 8 a captain's cap, 9 headphones
 export const OUTFITS = {
   birder: { n: "Birdwatcher", w: ["#8a9a5b", "#4a3a33", 6] }, captain: { n: "Ferry captain", w: ["#f0f0fa", "#28304f", 8] }, miner: { n: "Lava miner", w: ["#e0a030", "#3a2529", 7] },
-  radio: { n: "Night radio", w: ["#d14f8a", "#33304f", 9] }, lamp: { n: "Lamplighter", w: ["#2fb0a5", "#1f3f52", 5] }, stars: { n: "Star cloak", w: ["#3a3584", "#1f1a24", 5, 1] } };
+  radio: { n: "Night radio", w: ["#d14f8a", "#33304f", 9] }, lamp: { n: "Lamplighter", w: ["#2fb0a5", "#1f3f52", 5] }, grey: { n: "Grey coat", w: ["#5a5f78", "#28304f", 0] }, stars: { n: "Star cloak", w: ["#3a3584", "#1f1a24", 5, 1] } };
 // need: bring these. count: do this many times in that land. to: hand it to this person. drop: these turn up in that land (6: past the arch) once you've said yes.
 export const JOBS = {
   ines: { t: "Pie for one, maybe two", need: { sunberry: 5 }, ask: "I promised myself a pie this weekend. That was also two years ago. Five sunberries would do it. They grow on the bushes, off the road.",

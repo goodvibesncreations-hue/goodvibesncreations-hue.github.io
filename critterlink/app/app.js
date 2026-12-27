@@ -4,6 +4,7 @@ import { Sound } from "./sound.js";
 import { World, person, dressed, thing, fits, furnPic, LANDS, LOOKS } from "./world.js";
 import { FURN, FORSALE, ROOMS, OWN, CAP, LOCKED, PALSAYS, NELLSAYS, PAGES } from "./rooms.js";
 import { ITEMS, BERRIES, OUTFITS, JOBS, CHEST } from "./jobs.js";
+import { CORVIN, TEAM, CHAPTERS, AFTER, PAGE7, FISH, BOOT } from "./story.js";
 
 const $ = id => document.getElementById(id), view = $("view"), over = $("over"), tabs = $("tabs");
 const esc = t => String(t).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
@@ -171,8 +172,9 @@ function overlay() {
   if (S.link === 2) return sheet(`This is ${esc(S.linkName)}'s code`, `<p>Link with them? They get asked too.</p><button class="main" data-act="linkyes">Link</button><button data-act="linkno">Cancel</button>`);
   if (ask && ask.bag) return bagPage();
   if (ask && ask.shop) return shopPage();
+  if (ask && ask.log) return logPage();
   if (ask && ask.place) return placePage();
-  if (talk) return sheet(talk.name, `<p class="said">${talk.say}</p>${talk.got ? gotRow(talk.got) : ""}${talk.map ? `<canvas class="chart" id="chart" role="img" aria-label="Map of the Reach"></canvas>` : ""}${(talk.map || talk.two) && talk.more ? `<div class="two">` : ""}${(talk.more || []).map(([t, , main], i) => `<button${main ? ` class="main"` : ""} data-act="talkmore" data-i="${i}">${t}</button>`).join("")}${(talk.map || talk.two) && talk.more ? "</div>" : ""}${talk.yes ? `<button class="main" data-act="talkyes">${talk.yes}</button><button data-act="talkno">${talk.no}</button>` : `<button class="${talk.more?.length ? "quiet" : "main"}" data-act="talkno">${talk.no}</button>`}`);
+  if (talk) return sheet(talk.name, `${talk.pic ? `<div class="swap"><div>${talk.pic}</div></div>` : ""}<p class="said">${talk.say}</p>${talk.got ? gotRow(talk.got) : ""}${talk.map ? `<canvas class="chart" id="chart" role="img" aria-label="Map of the Reach"></canvas>` : ""}${(talk.map || talk.two) && talk.more ? `<div class="two">` : ""}${(talk.more || []).map(([t, , main], i) => `<button${main ? ` class="main"` : ""} data-act="talkmore" data-i="${i}">${t}</button>`).join("")}${(talk.map || talk.two) && talk.more ? "</div>" : ""}${talk.yes ? `<button class="main" data-act="talkyes">${talk.yes}</button><button data-act="talkno">${talk.no}</button>` : `<button class="${talk.more?.length ? "quiet" : "main"}" data-act="talkno">${talk.no}</button>`}`);
   if (ask && ask.give !== undefined) { const c = S.team[ask.give]; return sheet(`Offer ${esc(c.n)}`, `<div class="swap"><div>${img(c)}<br>${kind(c)}</div></div><button class="main" data-act="offer" data-i="0">Trade for one of theirs</button><button data-act="offer" data-i="1">Give as a gift</button><button class="quiet" data-act="close">Back</button>`); }
   if (ask && ask.c) {
     const c = ask.c, k = ask.k, i = +k.slice(1), max = Math.max(c.hp || 0, c.atk || 0, c.def || 0, c.spd || 0, 60);
@@ -193,7 +195,7 @@ let heard = { with: 0, unread: 0, link: 0 };
 function tune(m) {
   if (m === "install" || m === "lock" || m === "egg" || !world) return "egg";
   if (m === "wild") return "battle";
-  if (m === "fight") return S.fight.step === 3 ? null : duel && duel.keeper !== undefined ? "keeper" : "battle";
+  if (m === "fight") return S.fight.step === 3 ? null : duel && duel.rival ? "rival" : duel && duel.keeper !== undefined ? "keeper" : "battle";
   if (world.s.in) return OWN.includes(world.s.in) && world.s.home.tune || "village";
   if (world.s.far) return "far";
   return Math.hypot(world.s.x - 60, world.s.y - 50) < 11 ? "village" : TUNES[S.place ? S.place.biome : 0];
@@ -328,7 +330,8 @@ function frame(t) {
     if (t - drawn < 24) return;
     drawn = t;
     world.draw(t, +(debug.get("min") || S.min), { calm: calm.matches, pet: walker, partner });
-    const a = world.facing(), b = $("actBtn"), w = a ? { folk: "Talk", friend: "Talk", stone: "Look", sign: "Read", gate: "Look", fire: "Warm up", bush: a.q && ripe(a.q) ? "Pick" : "Look", chest: a.q && world.s.got[a.q.id] ? "Look" : "Open", door: a.id ? "Go in" : "Knock", pal: "Say hi", furn: a.q && a.q[0] === "book" ? "Read" : a.q && OWN.includes(world.s.in) && ["bed", "radio", "snacks", "scope"].includes(a.q[0]) ? "Use" : "Look", floor: "Place" }[a.kind] : "";
+    let w; const a = world.facing(), b = $("actBtn"); w = a ? { folk: "Talk", friend: "Talk", stone: "Look", sign: "Read", gate: "Look", fire: "Warm up", bush: a.q && ripe(a.q) ? "Pick" : "Look", chest: a.q && world.s.got[a.q.id] ? "Look" : "Open", door: a.id ? "Go in" : "Knock", pal: "Say hi", furn: a.q && a.q[0] === "book" ? "Read" : a.q && OWN.includes(world.s.in) && ["bed", "radio", "snacks", "scope"].includes(a.q[0]) ? "Use" : "Look", floor: "Place", water: "Fish" }[a.kind] : "";
+    if (world.fish) w = { wait: "Wait", bite: "Pull!", reel: "Hold" }[world.fish.phase];
     $("runBtn").setAttribute("aria-pressed", world.s.run ? "true" : "false");
     if (b.dataset.w !== w) { b.dataset.w = w; b.textContent = w || "Look"; b.className = w ? "on" : ""; b.disabled = !w; }
     return;
@@ -390,6 +393,7 @@ function startWorld() {
   world = new World($("world"), {
     save: keepWorld,
     zone: z => x.arrive(z),
+    guest, rod: () => world && world.s.rod, fishSay, fishEnd,
     ripe, lost, found, mark, pals, spare: () => spare().length > 0,
     out: e => { snd.fx("door"); wipe(() => e[2] === "out" ? world.leave() : world.enter(...e.slice(2))); },
     meet: () => { snd.fx("meet"); snd.want = "battle"; wipe(() => { if (x.meet()) tally("meet"); }); },
@@ -402,6 +406,7 @@ function startWorld() {
   if (late) world.s.coins += late;
   if (!old) world.s.coins = 20;
   if (late && old.bag) say("The Reach", `The houses in the village have their doors open. The one with the red roof is yours. The critters in your box have moved into the room on the left, and there's a yard on the right.<br><br>There's a shop across the way, under the striped awning. For everything you've done so far, here are <b>${late} coins</b>.`, "", "Go and look");
+  if (old && old.bag && old.cv === undefined && !grew && old.home) say("The Reach", `${world.s.lit ? CHAPTERS[0].cue + " He's been asking about you." : "Word is, somebody in a grey coat is waiting to see who lights the first stone."}<br><br>And Nadia's got fishing rods in. They work on any water that isn't on fire.`, "", "Good to know");
   if (grew) say("Your place", "Your house got bigger. There are doors in the side walls now: the critters have a room of their own on the left, and there's a yard on the right.<br><br>Tap a critter to choose where it lives. If one's in your way, just keep walking and it'll step aside.", "", "Good");
   if (old && !old.bag) say("The Reach", `There's more out here than you left. The bushes off the road have berries on them, and somebody's hidden chests well away from it.<br><br>People with a blue mark over their heads could use a hand. Run, Bag and Map are beside the pad.<br><br>And the house with the red roof in the village is yours.`, "", "Go and look");
   if (!old) { keepWorld(); say("The Reach", `${S.lead.lv < 2 && !S.team.length ? `${esc(S.lead.n)} climbs out of the egg and onto your boot, as if you'd both agreed on this already.` : `${esc(S.lead.n)} has been restless for days. Now you know why: there's a whole country out here.`}<br><br>You're at a campfire where six roads meet. The old man beside it looks like he's been expecting you.`, "", "Look around"); }
@@ -466,21 +471,22 @@ function useThing(q) {
   talk = { name: F.n, say: t, no: "Leave it", more, two: k === "radio" };
 }
 function readBook(i) {
-  const has = j => j < 6 ? world.s.lit >> j & 1 : world.s.seen.includes(18), n = PAGES.length;
+  const has = j => j < 6 ? world.s.lit >> j & 1 : world.s.seen.includes(18), n = PAGES.length, text = i === 6 && world.s.cv >= 4 ? PAGE7 : PAGES[i];
   const more = []; if (i < n - 1) more.push(["Next page", () => readBook(i + 1), 1]); if (i) more.push(["Back a page", () => readBook(i - 1)]);
-  talk = { name: `Page ${i + 1} of ${n}`, say: has(i) ? PAGES[i] : i < 6 ? `The ink's too faint to read. There's a small drawing of the ${LANDS[i]} stone in the corner, unlit.` : "The last page is stuck down. Somebody's drawn an arch on the back of it.", no: "Close the book", more };
+  talk = { name: `Page ${i + 1} of ${n}`, say: has(i) ? text : i < 6 ? `The ink's too faint to read. There's a small drawing of the ${LANDS[i]} stone in the corner, unlit.` : "The last page is stuck down. Somebody's drawn an arch on the back of it.", no: "Close the book", more };
 }
 function indoors(p) {
-  if (p.id === "nadia") { talk = { name: p.name, say: world.s.got.nadia ? "Back again? Good. I dusted things." : "Mind the crates. Everything here's either useful or lovely, and I price them the same way: by guessing.", no: "Just looking", more: [["Buy", () => { ask = { shop: "buy" }; }, 1], ["Sell berries", () => { ask = { shop: "sell" }; }]] }; world.s.got.nadia = 1; return; }
+  if (p.id === "nadia") { talk = { name: p.name, say: world.s.got.nadia ? "Back again? Good. I dusted things." : "Mind the crates. Everything here's either useful or lovely, and I price them the same way: by guessing.", no: "Just looking", more: [["Buy", () => { ask = { shop: "buy" }; }, 1], ["Sell berries and fish", () => { ask = { shop: "sell" }; }]] }; world.s.got.nadia = 1; return; }
   if (p.id === "nell") { if (daily("nell", () => { x.snack(30, 20); gain({ honeycake: 1 }); })) { snd.fx("eat"); talk = { name: p.name, say: NELLSAYS[today() % NELLSAYS.length], got: { honeycake: 1 }, no: "Thanks, Nell" }; } else say(p.name, `You've had yours today. ${esc(S.lead.n)} can lick the spoon.`); return; }
   const lit = [0, 1, 2, 3, 4, 5].filter(i => world.s.lit >> i & 1).length;
-  say(p.name, lit === 0 ? "That's the linkers' own book, but the ink went out with the stones. I've been reading blank pages for eleven years. You get used to it." : world.s.seen.includes(18) ? "The last page is gone. Somebody was in here with it, and I was asleep in that chair. Corvin. I don't know the name. I'd like to." : lit === 6 ? "All six, and the ink's as black as the day it dried. There's still one page stuck down. I think it's waiting for you to go through the arch." : `Every time you light a stone, a page comes back. ${lit === 1 ? "One" : lit} so far. I cried on it a bit, sorry about the smudge.`);
+  say(p.name, world.s.cv >= 4 ? "He brought it back. He stood in that doorway for ten minutes first, I watched him through the glass. Read the last page. Then go and sit by the fire a while." : lit === 0 ? "That's the linkers' own book, but the ink went out with the stones. I've been reading blank pages for eleven years. You get used to it." : world.s.seen.includes(18) ? "The last page is gone. Somebody was in here with it, and I was asleep in that chair. Corvin. I don't know the name. I'd like to." : lit === 6 ? "All six, and the ink's as black as the day it dried. There's still one page stuck down. I think it's waiting for you to go through the arch." : `Every time you light a stone, a page comes back. ${lit === 1 ? "One" : lit} so far. I cried on it a bit, sorry about the smudge.`);
 }
+const rodPic = () => `<img class="wide" alt="" src="data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="#8a5a34" d="M2 12h2v2H2zM4 10h2v2H4zM6 8h2v2H6zM8 6h2v2H8zM10 4h2v2h-2z"/><path fill="#b08355" d="M12 2h2v2h-2z"/><path fill="#f0f0fa" d="M13 4h1v6h-1z"/><path fill="#d9553f" d="M12 10h3v2h-3z"/></svg>`)}">`;
 function shopPage() {
   const s = world.s, tab = ask.shop, row = (im, n, d, b) => `<div class="thing">${im}<span><b>${n}</b><span class="small dim">${d}</span></span>${b}</div>`;
   const buy = (k, c, more = "") => `<button data-act="buy" data-i="${k}"${s.coins < c || more ? " disabled" : ""}>${more || c}</button>`;
-  const b = tab === "buy" ? row(icon("honeycake"), "Honey cake", `You have ${s.bag.honeycake || 0}`, buy("honeycake", 12)) + FORSALE.map(k => row(furnImg(k), FURN[k].n, owned(k) ? `You have ${owned(k)}` : "For your house", buy(k, FURN[k].c, owned(k) >= 4 ? "Enough" : ""))).join("")
-    : BERRIES.filter(k => s.bag[k]).map(k => row(icon(k), `${ITEMS[k].n}${s.bag[k] > 1 ? " x" + s.bag[k] : ""}`, "2 coins each", `<button data-act="sell" data-i="${k}">Sell 1</button>`)).join("") || `<p>You haven't got any berries. The bushes fill up again every day.</p>`;
+  const b = tab === "buy" ? row(icon("honeycake"), "Honey cake", `You have ${s.bag.honeycake || 0}`, buy("honeycake", 12)) + (s.rod ? "" : row(rodPic(), "Fishing rod", "For any water that isn't on fire", buy("rod", 30))) + FORSALE.map(k => row(furnImg(k), FURN[k].n, owned(k) ? `You have ${owned(k)}` : "For your house", buy(k, FURN[k].c, owned(k) >= 4 ? "Enough" : ""))).join("")
+    : [...Object.keys(FISH), "boot", ...BERRIES].filter(k => s.bag[k]).map(k => row(icon(k), `${ITEMS[k].n}${s.bag[k] > 1 ? " x" + s.bag[k] : ""}`, ITEMS[k].c === 1 ? "1 coin, and she's being kind" : `${ITEMS[k].c || 2} coins each`, `<button data-act="sell" data-i="${k}">Sell 1</button>`)).join("") || `<p>You haven't got any berries or fish. The bushes fill up again every day.</p>`;
   return sheet("Nadia's shop", `<p>You have <b>${coins(s.coins)}</b>.</p>${b}<button class="main" data-act="close">Done</button>`);
 }
 
@@ -518,6 +524,7 @@ function howFar(id) { const J = JOBS[id], j = job(id); if (J.drop && J.drop[2] =
 function tally(what) { for (const id in JOBS) { const c = JOBS[id].count, j = job(id); if (c && j && j.on && c[0] === what && c[1] === landNow() && j.c < c[2]) { j.c++; keepWorld(); toast(j.c < c[2] ? `For ${nameOf(id)}: ${j.c} of ${c[2]}` : `That's all of them. Go and tell ${nameOf(id)}.`); } } }
 // the mark over somebody's head: blue if there's a job to start or finish, gold if they'll battle
 function mark(p) {
+  if (p.rival) return p.ch < 4 ? "#ff7a70" : world.s.beat.corvin !== today() ? "#facc48" : null;
   if (p.keeper !== undefined) return world.s.lit >> p.keeper & 1 ? null : "#facc48";
   if (!job(p.id) || ready(p.id) || (p.id === "yuki" && world.s.bag.parcel && job("dev")?.on)) return "#6cd8ff";
   return world.s.beat[p.id] !== today() ? "#facc48" : null;
@@ -541,10 +548,10 @@ function takeJob(p) {
 }
 function bagPage() {
   const s = world.s, on = Object.keys(JOBS).filter(id => job(id)?.on), c = S.lead, full = S.food >= 95 && S.joy >= 95, n = Object.values(s.jobs).filter(j => j.done).length;
-  const rows = Object.keys(ITEMS).filter(id => s.bag[id]).map(id => { const I = ITEMS[id]; return `<div class="thing">${icon(id)}<span><b>${I.n}${s.bag[id] > 1 ? " x" + s.bag[id] : ""}</b><span class="small dim">${I.d}</span></span>${I.job ? "" : `<button data-act="give2" data-i="${id}"${(id === "honeycake" ? S.boost >= 3 : full) ? " disabled" : ""} aria-label="Give ${esc(c.n)} a ${I.n.toLowerCase()}">Give</button>`}</div>`; }).join("");
+  const rows = Object.keys(ITEMS).filter(id => s.bag[id]).map(id => { const I = ITEMS[id]; return `<div class="thing">${icon(id)}<span><b>${I.n}${s.bag[id] > 1 ? " x" + s.bag[id] : ""}</b><span class="small dim">${I.d}</span></span>${I.job || id === "boot" ? "" : `<button data-act="give2" data-i="${id}"${(id === "honeycake" ? S.boost >= 3 : full) ? " disabled" : ""} aria-label="Give ${esc(c.n)} a ${I.n.toLowerCase()}">Give</button>`}</div>`; }).join("");
   return sheet("Your bag", `${S.boost ? `<p class="small">Honey cake: ${S.boost} more ${S.boost === 1 ? "battle" : "battles"} hitting harder.</p>` : ""}${rows || `<p>Nothing yet. There are berry bushes off the roads in every land.</p>`}${rows && full ? `<p class="small dim">${esc(c.n)} is too full for berries right now.</p>` : ""}
   ${on.length ? `<h2>Jobs</h2>${on.map(id => `<div><b>${JOBS[id].t}</b> <span class="small dim">for ${nameOf(id)}, ${LANDS[world.maps[0].folk.find(p => p.id === id).at[0]]}</span><p class="small">${ready(id) ? `Done. Go back to ${nameOf(id)}.` : JOBS[id].hint + " " + howFar(id) + "."}</p></div>`).join("")}` : `<p class="small dim">${n === 12 ? "Everyone's sorted. For now." : "No jobs on. Look for people with a blue mark."}</p>`}
-  <button class="main" data-act="close">Close</button>`);
+  ${s.rod ? `<button data-act="log">Fish log</button>` : ""}<button class="main" data-act="close">Close</button>`);
 }
 function ferry(to) {  // -1 the village, or a stone that's lit
   const m = world.maps[0];
@@ -569,6 +576,7 @@ function meetSomeone(a) {
   world.want = null;
   if (a.kind === "door") { if (!a.id) { say("The door", LOCKED[a.b.s % LOCKED.length]); return; } snd.fx("door"); wipe(() => world.enter(a.id)); return; }
   if (a.kind === "pal") { meetPal(a.p); return; }
+  if (a.kind === "water") { castAt(a); return; }
   if (a.kind === "floor") { ask = { place: a }; return; }
   if (a.kind === "furn") { useThing(a.q); return; }
   if (a.kind === "folk" && world.s.in) { indoors(a.f); return; }
@@ -586,6 +594,7 @@ function meetSomeone(a) {
     return;
   }
   const p = a.f;
+  if (p.rival) { meetCorvin(p); return; }
   if (p.say) { say(p.name, p.say([0, 1, 2, 3, 4, 5].filter(i => world.s.lit >> i & 1).length)); return; }
   if (p.keeper !== undefined && world.s.lit >> p.keeper & 1 && world.s.beat[p.id] === today()) { say(p.name, p.win); return; }
   if (p.keeper === undefined) { chatWith(p); return; }
@@ -593,14 +602,82 @@ function meetSomeone(a) {
 }
 function afterDuel(won) {
   const p = duel; duel = null;
+  if (p.rival) { afterCorvin(p, won); return; }
   if (won) {
     world.s.beat[p.id] = today();
     const first = p.keeper !== undefined && !(world.s.lit >> p.keeper & 1); earn(first ? 50 : p.keeper !== undefined ? 15 : 10);
     if (first) { world.s.lit |= 1 << p.keeper; setTimeout(() => snd.fx("stone"), 250); toast(`The ${LANDS[p.keeper]} stone is lit!`); }
     keepWorld();
   }
-  say(p.name, won ? p.win : p.lose);
+  const c = won && p.keeper !== undefined && CHAPTERS[world.s.cv], n = [0, 1, 2, 3, 4, 5].filter(i => world.s.lit >> i & 1).length;
+  say(p.name, (won ? p.win : p.lose) + (c && c.lit === n ? `<br><br><i>${c.cue}</i>` : ""));
 }
+// ---- Corvin ----
+function guest() {
+  if (!world) return null;
+  const ch = world.s.cv, c = CHAPTERS[ch], n = [0, 1, 2, 3, 4, 5].filter(i => world.s.lit >> i & 1).length;
+  if (c && n < c.lit) return null;
+  return { ...CORVIN, ...(c || AFTER), rival: 1, ch, hi: 1 };
+}
+function meetCorvin(p) {
+  const c = CHAPTERS[p.ch], late = !c && world.s.beat.corvin === today();
+  if (late) { say("Corvin", AFTER.win); return; }
+  const i = world.s.cvi;  // (the ones you've beaten stay beaten)
+  say("Corvin", i ? "Back again? Good. We hadn't finished." : c ? c.hi : AFTER.hi[today() % AFTER.hi.length], i ? `Battle ${i + 1} of ${p.n}` : ["", "Battle", "Battle both", "Battle all three"][p.n], "Not yet", () => corvinFight(p, i));
+}
+function corvinFight(p, i) {
+  const [el, seed] = TEAM[p.n === 3 ? 2 - i : i];  // (his oldest friend goes last)
+  const go = pick => { snd.fx("meet"); snd.want = "rival"; wipe(() => { if (x.rival(pick, el, seed, p.plus)) duel = { ...p, i }; }); };
+  if (S.team.length) pickOne(p.n > 1 ? `Battle ${i + 1} of ${p.n}. Who goes?` : "Who goes?", true, go); else go(-1);
+}
+function afterCorvin(p, won) {
+  const s = world.s, c = CHAPTERS[p.ch];
+  if (!won) { say("Corvin", p.lose); return; }
+  if (p.i + 1 < p.n) { s.cvi = p.i + 1; keepWorld(); talk = { name: "Corvin", say: p.next, yes: "Next one", no: "Give me a minute", go: () => corvinFight(p, p.i + 1) }; return; }
+  s.beat.corvin = today(); s.cvi = 0;
+  if (c) { s.cv = p.ch + 1; if (p.ch === 3) { gain({ outfit: "grey", honeycake: 5, xp: 150 }); setTimeout(() => snd.fx("stone"), 300); } }
+  earn(p.pay); keepWorld();
+  talk = { name: "Corvin", say: p.win, no: p.ch === 3 ? "Stay a little longer" : "See you", more: p.ch === 3 ? [["Go home together", () => { snd.fx("gate"); wipe(() => world.go(0)); }, 1]] : [], got: p.ch === 3 ? { outfit: "grey", honeycake: 5, xp: 150 } : null };
+}
+// ---- fishing ----
+let hooked = 0;  // when the line last came out: the tap that ends it isn't a tap on whatever's behind
+function castAt(q) {
+  const all = Object.entries(FISH).filter(([, f]) => f.at === q.land && (!f.night || S.night)), sum = all.reduce((n, [, f]) => n + f.w, 0);
+  let r = Math.random() * sum, id = "boot", f = BOOT;
+  const odd = Math.random();
+  if (all.length && odd > .06) for (const [k, v] of all) { id = k; f = v; if ((r -= v.w) < 0) break; }
+  if (q.land !== 9 && odd > .92) id = "wild";
+  const [a, b] = f.size, size = Math.round((a + (b - a) * Math.pow(Math.random(), 1.6)) * 2) / 2, wet = world.weather(landNow()) === "rain";
+  snd.fx("cast"); setTimeout(() => snd.fx("plop"), 380);
+  world.cast(q, { id, size, hard: id === "wild" ? 1 : f.hard, a: Math.random() * 6, wait: (wet ? 1500 : 2200) + Math.random() * (wet ? 2600 : 4600), from: q }, performance.now());
+}
+function fishSay(what, n) {
+  if (what === "dip") snd.fx("plop");
+  if (what === "bite") { snd.fx("bite"); try { navigator.vibrate?.(120); } catch (e) {} if (!keep.get("clFished")) toast("Now! Pull!"); }
+  if (what === "reel" && !keep.get("clFished")) toast("Hold to go up, let go to drop. Stay in the green.");
+  if (what === "click") snd.fx("reel", n);
+}
+function fishEnd(how, f) {
+  hooked = performance.now();
+  if (how === "left") return;
+  if (how === "early") { toast("You wound it in. Wait for the float to go under."); return; }
+  if (how === "slow") { snd.fx("no"); toast("It got the bait and you got nothing."); return; }
+  if (how === "lost") { snd.fx("no"); toast("It slipped off."); return; }
+  keep.set("clFished", "1");
+  if (f.id === "wild") { snd.fx("meet"); snd.want = "battle"; toast("That's not a fish."); wipe(() => { if (x.meet()) tally("meet"); }); return; }
+  const I = ITEMS[f.id], s = world.s, l = s.log[f.id], fresh = !l, big = l && f.size > l[1];
+  s.log[f.id] = [(l ? l[0] : 0) + 1, Math.max(f.size, l ? l[1] : 0)]; gain({ [f.id]: 1 }); snd.fx(fresh ? "win" : "join");
+  const n = Object.keys(s.log).filter(k => FISH[k]).length;
+  talk = { name: I.n, pic: bigIcon(f.id), say: `${f.size} inches. ${I.d}${f.id === "boot" ? "" : fresh ? `<br><b>New in your fish log: ${n} of ${Object.keys(FISH).length}.</b>` : big ? "<br><b>Your biggest yet!</b>" : ""}`, no: "Keep it",
+    more: [["Cast again", () => castAt(f.from), 1], ...(f.id === "boot" ? [] : [["Let it go", () => { if (s.bag[f.id] && !--s.bag[f.id]) delete s.bag[f.id]; keepWorld(); x.snack(0, 4); snd.fx("plop"); toast(`${S.lead.n} waves at it`); }]])] };
+}
+const bigIcon = id => icon(id).replace("<img ", `<img style="width:108px;height:108px;image-rendering:pixelated" `);
+function logPage() {
+  const s = world.s, place = { 0: "Meadow", 1: "Lakeside", 3: "Woods", 5: "Deep Wilds", 9: "Your pond" };
+  return sheet("Fish log", `<p class="small">${Object.keys(s.log).filter(k => FISH[k]).length} of ${Object.keys(FISH).length} kinds.</p>${Object.entries(FISH).map(([k, f]) => { const l = s.log[k]; return `<div class="thing"${l ? "" : ` style="opacity:.75"`}>${l ? icon(k) : icon(k).replace("<img ", `<img style="filter:brightness(0) opacity(.5)" `)}<span><b>${l ? f.n : "?"}</b><span class="small dim">${place[f.at]}${f.night ? ", after dark" : ""}${l ? `. Caught ${l[0]}, biggest ${l[1]} in.` : ""}</span></span></div>`; }).join("")}<button class="main" data-act="close">Close</button>`);
+}
+for (const [k, on] of [["pointerdown", true], ["pointerup", false], ["pointercancel", false], ["pointerleave", false]]) $("actBtn").addEventListener(k, e => { if (world && world.fish) { if (on) try { $("actBtn").setPointerCapture(e.pointerId); } catch (q) {} world.pull(on); } });
+addEventListener("blur", () => world && world.fish && world.pull(false));
 // the pad: hold a side, or slide from one to another
 let padOn = null;
 function pad(d) { if (world) world.want = d; if (d === padOn) return; padOn = d; $("pad").querySelectorAll("i").forEach(i => i.classList.toggle("on", i.className[0] === (d || "-")[0])); }
@@ -610,8 +687,8 @@ $("pad").addEventListener("pointermove", e => { if ($("pad").hasPointerCapture(e
 for (const k of ["pointerup", "pointercancel", "lostpointercapture"]) $("pad").addEventListener(k, () => pad(null));
 for (const k of ["touchstart", "contextmenu"]) $("deck").addEventListener(k, e => { if (e.target.closest("#pad") || k === "contextmenu") e.preventDefault(); }, { passive: false });
 const KEY = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", w: "up", s: "down", a: "left", d: "right" };
-document.addEventListener("keydown", e => { if (!S || mode() !== "world" || !over.hidden || e.metaKey || e.ctrlKey) return; if (KEY[e.key]) { e.preventDefault(); pad(KEY[e.key]); } if ((e.key === " " || e.key === "e") && document.activeElement?.tagName !== "BUTTON") { e.preventDefault(); $("actBtn").click(); } });
-document.addEventListener("keyup", e => { if (KEY[e.key] && padOn === KEY[e.key]) pad(null); });
+document.addEventListener("keydown", e => { if (!S || mode() !== "world" || !over.hidden || e.metaKey || e.ctrlKey) return; if (KEY[e.key]) { e.preventDefault(); pad(KEY[e.key]); } if ((e.key === " " || e.key === "e") && world.fish) { e.preventDefault(); if (!e.repeat) world.pull(true); return; } if ((e.key === " " || e.key === "e") && document.activeElement?.tagName !== "BUTTON") { e.preventDefault(); $("actBtn").click(); } });
+document.addEventListener("keyup", e => { if ((e.key === " " || e.key === "e") && world && world.fish) world.pull(false); if (KEY[e.key] && padOn === KEY[e.key]) pad(null); });
 addEventListener("blur", () => pad(null));
 
 // ---- what buttons do ----
@@ -644,16 +721,16 @@ const acts = {
   tab(i) { tab = i; friend = -1; note = ""; ask = null; }, seg(i) { seg = i; },
   feed() { if (x.feed()) snd.fx("eat"); else toast(`${S.lead.n} is full`); },
   play() { if (x.play()) { hop = performance.now(); snd.fx("play"); } else if (S.food < 5) toast(`${S.lead.n} is too hungry to play`); },
-  look() { const a = world.facing(); if (a) meetSomeone(a); },
+  look() { if (world.fish || performance.now() - hooked < 500) return; const a = world.facing(); if (a) meetSomeone(a); },
   map() { talk = { name: "The Reach", say: world.s.far ? "You're somewhere that isn't on it." : "White is you, orange is the campfire. Lit stones are gold. Places you haven't been are dark.", map: true, no: "Close" };
     if (job("jonah")?.done && !world.s.far) { talk.say = "White is you, orange is the campfire, gold is a lit stone. Whistle for Jonah to go to:"; talk.more = [["The village", () => ferry(-1)], ...LANDS.map((n, i) => [n, () => ferry(i), 0, i]).filter(q => world.s.lit >> q[3] & 1)]; } },
   talkmore(i) { const f = talk.more[+i][1]; talk = null; f(); },
-  bag() { ask = { bag: 1 }; },
+  bag() { ask = { bag: 1 }; }, log() { ask = { log: 1 }; },
   livein(id) { moveIn(ask.c, id); },
-  buy(k) { const s = world.s, c = k === "honeycake" ? 12 : FURN[k].c; if (s.coins < c) return; s.coins -= c; if (k === "honeycake") s.bag[k] = (s.bag[k] || 0) + 1; else s.home.own[k] = owned(k) + 1; keepWorld(); snd.fx("coin"); toast(k === "honeycake" ? "A honey cake, still warm" : `${FURN[k].n}: at your place now`); },
-  sell(k) { const s = world.s; if (!s.bag[k]) return; if (!--s.bag[k]) delete s.bag[k]; s.coins += 2; keepWorld(); snd.fx("coin"); },
+  buy(k) { const s = world.s, c = k === "honeycake" ? 12 : k === "rod" ? 30 : FURN[k].c; if (s.coins < c) return; s.coins -= c; if (k === "honeycake") s.bag[k] = (s.bag[k] || 0) + 1; else if (k === "rod") s.rod = 1; else s.home.own[k] = owned(k) + 1; keepWorld(); snd.fx("coin"); toast(k === "honeycake" ? "A honey cake, still warm" : k === "rod" ? "A fishing rod! Face some water and tap Fish." : `${FURN[k].n}: at your place now`); },
+  sell(k) { const s = world.s; if (!s.bag[k]) return; if (!--s.bag[k]) delete s.bag[k]; s.coins += ITEMS[k].c || 2; keepWorld(); snd.fx("coin"); },
   place(k) { const a = ask.place, F = FURN[k]; ask = null; for (let j = 0; j < F.d; j++) for (let i = 0; i < F.w; i++) { const X = a.x - i, Y = a.y - j; if (!fits(world.room, k, X, Y)) continue; const cover = (x1, y1) => !F.flat && x1 >= X && y1 >= Y && x1 < X + F.w && y1 < Y + F.d; if (cover(world.s.x, world.s.y)) continue; putIn(world.s.in).push([k, X, Y]); world.furnish(); world.pals = world.pals.filter(p => !cover(p.x, p.y)); keepWorld(); snd.fx("door"); return; } toast("It doesn't fit there. Try a bit more room."); }, run() { world.s.run = world.s.run ? 0 : 1; keepWorld(); }, dress(f) { world.s.fit = f || null; keepWorld(); },
-  give2(id) { const s = world.s, I = ITEMS[id]; if (!s.bag[id]) return; if (id === "honeycake") { x.treat(); toast("Next 3 battles out here, the hits land harder"); } else { const love = I.loves < 0 || I.loves === S.lead.el; if (!x.snack(12, love ? 15 : 6)) return; toast(love ? `${S.lead.n} loves it!` : `${S.lead.n} eats it up`); } snd.fx("eat"); if (!--s.bag[id]) delete s.bag[id]; keepWorld(); },
+  give2(id) { const s = world.s, I = ITEMS[id]; if (!s.bag[id]) return; if (id === "honeycake") { x.treat(); toast("Next 3 battles out here, the hits land harder"); } else { const love = I.fish || I.loves < 0 || I.loves === S.lead.el; if (!x.snack(I.fish ? 25 : 12, love ? 15 : 6)) return; toast(love ? `${S.lead.n} loves it!` : `${S.lead.n} eats it up`); } snd.fx("eat"); if (!--s.bag[id]) delete s.bag[id]; keepWorld(); },
   talkyes() { const t = talk; talk = null; t.go(); }, talkno() { talk = null; },
   keep(i) { x.keep(+i); snd.fx(+i ? "join" : "tap"); if (+i && [1, 2].includes(now().fight?.joined)) tally("keep"); }, wear(i) { world.s.look = +i; keepWorld(); },
   wfight(i) { x.wild_fight(+i); }, wpick() { pickOne("Who goes?", true, i => x.wild_fight(i)); }, wleave() { x.wild_leave(); },

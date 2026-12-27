@@ -3,6 +3,7 @@
 import { FOLK, LANDS, LOOKS, MARO } from "./folk.js";
 import { light } from "./scene.js";
 import { BERRIES, OUTFITS } from "./jobs.js";
+import { FISH, BOOT } from "./story.js";
 import { ROOMS, FURN, DOORS, OWN } from "./rooms.js";
 
 const W = 120, H = 96, T = 32;  // tiles, and canvas pixels in a tile (art is drawn at half that: 16)
@@ -68,7 +69,7 @@ export function makeMap() {
   m.folk.push({ ...MARO, x: 61, y: 49, d: "down" });
   HUB.forEach((h, i) => { const p = roadAt(HOME, [h[0], h[1] + 1], .24, i).map(Math.round); for (const [a, b] of [[2, 0], [-1, 0], [0, 2], [0, -1], [3, 0], [-2, 0], [0, 3], [0, -2]]) { const x = p[0] + a, y = p[1] + b; if (![PATH, SOLID, BRIDGE].includes(m.t[at(x, y)]) && !m.folk.some(f => f.x === x && f.y === y)) { m.t[at(x, y)] = SOLID; m.signs.push({ x, y, land: i }); break; } } });
   edge(m); reach(m, 60, 52);
-  stock(m); reach(m, 60, 52);
+  stock(m); ponds(m); reach(m, 60, 52);
   return m;
 }
 function edge(m) { for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (x < 2 || y < 2 || x > m.w - 3 || y > m.h - 3) m.t[y * m.w + x] = m.far ? WATER : Math.floor(m.z[y * m.w + x] / 3) === 1 ? WATER : [2, 4].includes(Math.floor(m.z[y * m.w + x] / 3)) ? ROCK : TREE; }
@@ -78,6 +79,22 @@ function reach(m, x, y) {  // brush nobody can get to becomes something solid
   while (q.length) { const k = q.pop(); for (const d of [1, -1, m.w, -m.w]) { const n = k + d; if (!seen[n] && !blocked(m.t[n])) { seen[n] = 1; q.push(n); } } }
   m.reach = seen;
   for (let k = 0; k < seen.length; k++) if (!seen[k] && !blocked(m.t[k])) m.t[k] = [2, 4].includes(Math.floor(m.z[k] / 3)) ? ROCK : TREE;
+}
+// Ponds, where a land hasn't any water of its own: 3 each, with open ground all the way round, so they never cut anything off.
+function ponds(m) {
+  for (const land of [0, 3]) {
+    const all = [];
+    for (let y = 5; y < m.h - 6; y++) for (let x = 5; x < m.w - 6; x++) {
+      if (Math.floor(m.z[y * m.w + x] / 3) !== land || Math.hypot(x - HOME[0], y - HOME[1]) < 10) continue;
+      let ok = true, way = false;
+      for (let j = -2; j <= 2 && ok; j++) for (let i = -3; i <= 3 && ok; i++) { const k = (y + j) * m.w + x + i; ok = [NONE, BRUSH, BLOOM, TREE].includes(m.t[k]); if (m.reach[k] && (Math.abs(j) === 2 || Math.abs(i) === 3)) way = true; }
+      ok = ok && way;
+      if (ok && ![...m.folk, ...m.things, ...m.spots, ...m.signs].some(q => Math.max(Math.abs(q.x - x), Math.abs(q.y - y)) < 4)) all.push([x, y, hash(x, y, 97)]);
+    }
+    const got = [];
+    for (const [x, y] of all.sort((a, b) => a[2] - b[2])) if (got.length < 3 && got.every(g => Math.hypot(g[0] - x, g[1] - y) > 9)) { got.push([x, y]); for (let j = -1; j <= 1; j++) for (let i = -2; i <= 2; i++) if (!(j && Math.abs(i) === 2)) m.t[(y + j) * m.w + x + i] = WATER; for (let j = -2; j <= 2; j++) for (let i = -3; i <= 3; i++) { const k = (y + j) * m.w + x + i; if (m.t[k] === TREE) m.t[k] = NONE; } }
+    m.ponds = [...(m.ponds || []), ...got];
+  }
 }
 // Bushes, chests and spots for lost things, off the roads. The same for everybody.
 function stock(m) {
@@ -158,9 +175,18 @@ const arch = open => once("a" + open, () => art(40, 44, p => { if (open) { p(9, 
 const bush = (land, full) => once("bush" + land + full, () => art(20, 20, p => { const c = PAL[land], col = ["#ffb03a", "#f3e3c8", "#ff5a3c", "#a8703f", "#ffe45c", "#8ff5dd"][land]; p(3, 5, 14, 13, c[8]); p(1, 8, 18, 8, c[8]); p(4, 4, 11, 10, c[9]); p(2, 8, 12, 5, c[9]); p(5, 5, 6, 4, c[10]); if (full) for (const [x, y] of [[4, 8], [9, 6], [13, 9], [7, 12], [14, 14], [3, 13]]) { p(x, y, 3, 3, col); p(x, y, 1, 1, "#fff"); } }, true));
 const chest = open => once("chest" + open, () => art(18, 18, p => { p(2, 7, 14, 10, "#8a5a34"); p(2, 11, 14, 1, "#5f3d24"); p(2, 7, 2, 10, "#c9974f"); p(14, 7, 2, 10, "#c9974f"); if (open) { p(2, 1, 14, 5, "#6b4428"); p(3, 6, 12, 3, "#2a1a12"); } else { p(2, 4, 14, 5, "#a56f42"); p(2, 4, 14, 1, "#d09a62"); p(7, 8, 4, 4, "#facc48"); p(8, 9, 2, 2, "#5f3d24"); } }, true));
 const lost = f => once("lost" + f, () => art(14, 14, p => { p(4, 7, 6, 4, "#facc48"); p(5, 6, 4, 6, "#ffe9a0"); const a = f ? 1 : 0; for (const [x, y] of [[6 + a, 0], [6 - a, 3], [1, 5 + a], [12, 5 - a]]) p(x, y, 1, 2, "#fff"); }));
+const fishArt = ([a, b, shape]) => p => {
+  const eye = (x, y) => { p(x, y, 2, 2, "#fff"); p(x, y, 1, 1, "#1b1f3b"); };
+  if (shape === 0) { p(5, 6, 9, 6, a); p(4, 7, 11, 4, a); p(1, 5, 3, 3, b); p(1, 10, 3, 3, b); p(3, 7, 2, 4, b); p(7, 11, 5, 1, b); eye(11, 7); }
+  if (shape === 1) { p(4, 7, 12, 4, a); p(6, 6, 8, 6, a); p(1, 5, 2, 3, b); p(1, 10, 2, 3, b); p(2, 7, 3, 4, b); p(7, 5, 4, 1, b); p(6, 11, 8, 1, b); p(16, 9, 1, 1, b); eye(13, 7); }
+  if (shape === 2) { p(5, 4, 8, 10, a); p(4, 6, 11, 6, a); p(1, 4, 3, 4, b); p(1, 10, 3, 4, b); p(3, 7, 2, 4, b); p(7, 2, 5, 2, b); for (const [x, y] of [[6, 8], [8, 6], [8, 10]]) p(x, y, 1, 2, b); eye(11, 6); }
+  if (shape === 3) { p(4, 5, 10, 7, a); p(1, 7, 16, 3, a); p(6, 3, 6, 11, a); p(8, 14, 1, 3, b); p(7, 6, 1, 4, b); p(10, 6, 1, 4, b); p(3, 8, 2, 1, b); p(13, 8, 2, 1, b); p(6, 4, 2, 2, "#fff"); p(10, 4, 2, 2, "#fff"); }
+  if (shape === 4) { p(5, 2, 6, 12, a); p(5, 10, 11, 5, a); p(5, 15, 11, 2, "#28304f"); p(5, 2, 6, 2, b); p(11, 6, 1, 1, "#facc48"); p(11, 8, 1, 1, "#facc48"); }
+};
 // what's in the bag, 16 by 16
 export const thing = id => once("i" + id, () => art(18, 18, p => {
-  const W2 = "#fff";
+  const W2 = "#fff", fi = FISH[id] || (id === "boot" ? BOOT : null);
+  if (fi) { fishArt(fi.look)(p); return; }
   ({ sunberry() { p(5, 6, 8, 8, "#ffb03a"); p(4, 8, 10, 4, "#ffb03a"); p(6, 7, 2, 2, W2); p(8, 3, 2, 3, "#44994a"); p(10, 3, 3, 2, "#79c95c"); }, reedroot() { p(7, 6, 4, 10, "#f3e3c8"); p(8, 14, 2, 3, "#d9c49a"); p(7, 8, 4, 1, "#c9ad86"); p(7, 11, 4, 1, "#c9ad86"); p(5, 2, 2, 5, "#3f9a72"); p(8, 1, 2, 5, "#74cc97"); p(11, 2, 2, 5, "#3f9a72"); },
     firepepper() { p(6, 5, 5, 6, "#ff5a3c"); p(8, 10, 4, 4, "#ff5a3c"); p(11, 13, 3, 2, "#d9402a"); p(7, 6, 1, 3, "#ffb09a"); p(7, 2, 3, 3, "#44994a"); }, pinenut() { p(6, 4, 6, 11, "#a8703f"); p(5, 6, 8, 7, "#a8703f"); for (const y of [6, 9, 12]) p(5, y, 8, 1, "#6b4428"); p(8, 2, 2, 2, "#6b4a36"); },
     wirecorn() { p(6, 3, 6, 11, "#ffe45c"); for (const y of [4, 7, 10]) for (const x of [6, 9]) p(x, y, 2, 2, "#fff6b8"); p(4, 9, 3, 7, "#55905a"); p(11, 9, 3, 7, "#55905a"); p(12, 2, 3, 1, "#6cb6ff"); p(12, 3, 1, 2, "#6cb6ff"); }, glowcap() { p(3, 5, 12, 5, "#5fe0c4"); p(5, 3, 8, 3, "#8ff5dd"); p(6, 4, 2, 2, W2); p(11, 6, 2, 2, W2); p(7, 10, 4, 6, "#e6e0f6"); },
@@ -179,6 +205,16 @@ export function makeRoom(id, put = []) {
   return m;
 }
 function set(m, q) { const [k, x, y] = q; m.furn.push(q); if (!FURN[k].flat) for (let j = 0; j < FURN[k].d; j++) for (let i = 0; i < FURN[k].w; i++) m.t[(y + j) * m.w + x + i] = SOLID; }
+export function roomy(m, x, y) {  // the nearest open spot to here
+  let best = 99, at = [x, y];
+  for (let j = -8; j <= 8; j++) for (let i = -8; i <= 8; i++) {
+    const X = x + i, Y = y + j, k = Y * m.w + X, d = Math.hypot(i, j);
+    if (d >= best || X < 2 || Y < 2 || X > m.w - 3 || Y > m.h - 3 || !m.reach[k] || (m.t[k] !== NONE && m.t[k] !== BLOOM) || m.spots.some(q => q.x === X && q.y === Y)) continue;
+    let ok = true; for (const b of [-1, 0, 1]) for (const a of [-1, 0, 1]) if (blocked(m.t[k + a + b * m.w]) || m.folk.some(f => f.x === X + a && f.y === Y + b)) ok = false;
+    if (ok) { best = d; at = [X, Y]; }
+  }
+  return at;
+}
 // can this piece go with its left top tile here?
 export function fits(m, k, x, y) {
   const F = FURN[k];
@@ -246,7 +282,7 @@ export function person(look, d, f) {
 export class World {
   constructor(canvas, hooks, saved) {
     this.c = canvas; this.g = canvas.getContext("2d"); this.k = hooks;
-    this.s = { x: 60, y: 53, d: "down", far: 0, lit: 0, beat: {}, seen: [], look: 0, bag: {}, got: {}, jobs: {}, fits: [], fit: null, run: 0, in: null, back: null, coins: 0, home: null, ...(saved || {}) };
+    this.s = { x: 60, y: 53, d: "down", far: 0, lit: 0, beat: {}, seen: [], look: 0, bag: {}, got: {}, jobs: {}, fits: [], fit: null, run: 0, in: null, back: null, coins: 0, home: null, rod: 0, log: {}, cv: 0, cvi: 0, ...(saved || {}) };
     this.maps = [makeMap(), makeFar()]; this.room = null; this.pals = [];
     const H = this.s.home ??= { own: { bed: 1, table: 1 }, put: [["bed", 2, 2], ["table", 7, 5]], tune: null };
     if (!H.den) { if (saved?.home) { H.put = H.put.map(([k, x, y]) => [k, x + 1, y]); if (this.s.in === "home") { this.s.in = null; [this.s.x, this.s.y] = this.s.back || [60, 53]; } } H.den = []; H.yard = []; H.live = {}; }  // (the house got wider in the second version)
@@ -280,7 +316,13 @@ export class World {
   get m() { return this.s.in ? this.room : this.maps[this.s.far ? 1 : 0]; }
   tile(x, y) { const m = this.m; return x < 0 || y < 0 || x >= m.w || y >= m.h ? TREE : m.t[y * m.w + x]; }
   settle() { this.tail = [this.s.x, this.s.y, this.s.x, this.s.y]; this.from = [this.s.x, this.s.y]; this.rustle = []; this.moving = 0; }
-  folk() { return this.s.in ? this.room.folk : this.s.far ? [] : [...this.m.folk, ...this.friends]; }
+  folk() { const g = this.s.in ? null : this.guest(); return this.s.in ? this.room.folk : [...(this.s.far ? [] : this.m.folk), ...(this.s.far ? [] : this.friends), ...(g ? [g] : [])]; }
+  guest() {  // Corvin, wherever he is today: off the road, with room to walk round him
+    const c = this.k.guest(); if (!c || !!c.far !== !!this.s.far) return null;
+    const key = c.near.join();
+    if (this.stand?.key !== key) { const [x, y] = roomy(this.m, ...c.near); this.stand = { key, x, y }; }
+    return { ...c, x: this.stand.x, y: this.stand.y, d: "down" };
+  }
   who(x, y) { return this.folk().find(f => f.x === x && f.y === y); }
   open(x, y) { return !blocked(this.tile(x, y)) && !this.who(x, y); }
   walkable(x, y) { return this.open(x, y) && !this.pals.some(p => p.x === x && p.y === y); }
@@ -293,6 +335,7 @@ export class World {
       const at = q => x >= q[1] && y >= q[2] && x < q[1] + FURN[q[0]].w && y < q[2] + FURN[q[0]].d, q = m.furn.find(q => !FURN[q[0]].flat && at(q)) || m.furn.find(at);
       if (q && q[0] === "counter") return { kind: "folk", f: m.folk[0] };
       if (q) return { kind: "furn", q };
+      if (m.out && this.tile(x, y) === WATER && this.k.rod()) return { kind: "water", x, y, land: 9 };
       return m.own && x >= 0 && y >= 0 && x < m.w && y < m.h - 1 && [NONE, BLOOM].includes(m.t[y * m.w + x]) && this.k.spare() ? { kind: "floor", x, y } : null;
     }
     if (dy < 0) { const b = m.builds.find(b => y === b.y + b.h - 1 && (x === b.x + 1 || x === b.x + 2)); if (b) return { kind: "door", b, id: DOORS[b.kind] }; }
@@ -301,6 +344,7 @@ export class World {
     if (y === m.gate[1] && (x === m.gate[0] || x === m.gate[0] + 1)) return { kind: "gate" };
     if (m.fire && x === m.fire[0] && y === m.fire[1]) return { kind: "fire" };
     const th = m.things.find(q => q.x === x && q.y === y); if (th) return { kind: th.kind, q: th };
+    if (!m.far && this.tile(x, y) === WATER && this.k.rod()) { const land = Math.floor(m.z[y * m.w + x] / 3); if (land !== 2) return { kind: "water", x, y, land }; }
     return null;
   }
   // lost things: they lie where they lie once somebody's asked you to look
@@ -312,6 +356,7 @@ export class World {
     const dt = Math.min(60, now - (this.last || now)); this.last = now;
     if (this.stop > now) return;
     if (this.pals.length) this.amble(dt, now);
+    if (this.fish) { this.fishing(dt, now); return; }
     if (this.moving) {
       this.moving -= dt / (this.s.run ? 128 : 205);
       if (this.moving <= 0) { this.moving = 0; this.arrived(now); }
@@ -341,6 +386,49 @@ export class World {
     if (this.tile(this.s.x, this.s.y) !== BRUSH) return;
     const r = this.rustle.findIndex(q => q.x === this.s.x && q.y === this.s.y);
     if (r >= 0 || (!this.cool && Math.random() < .045)) { if (r >= 0) this.rustle.splice(r, 1); this.cool = 8; this.want = null; this.stop = now + 100; this.k.save(this.s); this.k.meet(); }
+  }
+  // ---- fishing: wait for it, pull when it bites, then keep the mark inside the green till it's in ----
+  cast(q, f, now) { this.want = null; this.fish = { ...q, f, phase: "wait", t0: now, bite: now + f.wait, dips: [.35, .62, .85].map(k => now + f.wait * k), hold: false, m: 30, z: 50, v: 0, p: 38 }; }
+  pull(on) {  // the button, down or up
+    const F = this.fish; if (!F) return;
+    if (on && F.phase === "wait") { this.fish = null; this.k.fishEnd("early"); return; }
+    if (on && F.phase === "bite") { F.phase = "reel"; F.since = this.last; this.k.fishSay("reel"); }
+    F.hold = on;
+  }
+  fishing(dt, now) {
+    const F = this.fish, f = F.f;
+    if (F.phase === "wait") {
+      if (this.want) { this.fish = null; this.k.fishEnd("left"); return; }
+      if (F.dips.length && now > F.dips[0]) { F.dips.shift(); F.dip = now + 260; this.k.fishSay("dip"); }
+      if (now > F.bite) { F.phase = "bite"; F.until = now + [1300, 1100, 950, 850][f.hard]; this.k.fishSay("bite"); }
+      return;
+    }
+    if (F.phase === "bite") { if (now > F.until) { this.fish = null; this.k.fishEnd("slow"); } return; }
+    const e = (now - F.since) / 1000, half = [24, 20, 17, 14][f.hard], s = [.7, 1.05, 1.45, 1.9][f.hard];
+    F.half = half;
+    F.z = 50 + (50 - half) * (.62 * Math.sin(e * s + f.a) + .38 * Math.sin(e * s * 2.3 + f.a * 3));
+    F.v = Math.max(-95, Math.min(95, F.v + (F.hold ? 330 : -270) * dt / 1000)); F.m += F.v * dt / 1000;
+    if (F.m <= 0 || F.m >= 100) { F.m = F.m <= 0 ? 0 : 100; F.v = 0; }
+    const inside = Math.abs(F.m - F.z) <= half; F.in = inside;
+    F.p += (inside ? 21 : e < 1.2 ? 0 : -14) * dt / 1000;
+    if (inside && now > (F.click || 0)) { F.click = now + 190; this.k.fishSay("click", Math.floor(F.p / 9)); }
+    if (F.p >= 100) { this.fish = null; this.k.fishEnd("got", f); } else if (F.p <= 0) { this.fish = null; this.k.fishEnd("lost"); }
+  }
+  tackle(cx, cy, t, calm) {
+    const F = this.fish; if (!F) return;
+    const g = this.g, X = this.s.x * T - cx, Y = this.s.y * T - cy, bx = Math.round(F.x * T + 16 - cx), sink = F.phase === "bite" || (F.dip || 0) > this.last ? 5 : 0, by = Math.round(F.y * T + (F.y < this.s.y ? 0 : 18) - cy + sink + (calm ? 0 : 1.5 * Math.sin(t / 380))), side = F.x < this.s.x ? -1 : 1, hx = X + 16 + side * 20, hy = Y - 16;
+    g.strokeStyle = "#5f3d24"; g.lineWidth = 3; g.beginPath(); g.moveTo(X + 16 + side * 9, Y + 14); g.lineTo(hx, hy); g.stroke();
+    g.strokeStyle = "rgba(240,240,250,.85)"; g.lineWidth = 1; g.beginPath(); g.moveTo(hx, hy); g.quadraticCurveTo((hx + bx) / 2, Math.max(hy, by) + (F.phase === "reel" ? -8 : 10), bx, by); g.stroke();
+    g.strokeStyle = "rgba(255,255,255,.55)"; g.beginPath(); g.ellipse(bx, by + 5, 9 + (sink ? 4 : 0), 3, 0, 0, 7); g.stroke();
+    g.fillStyle = "#d9553f"; g.fillRect(bx - 4, by - 5, 8, 5); g.fillStyle = "#f0f0fa"; g.fillRect(bx - 4, by, 8, sink ? 1 : 4); g.fillStyle = "#1b1f3b"; g.fillRect(bx - 1, by - 8, 2, 3);
+    if (F.phase === "bite") { g.fillStyle = "#1b1f3b"; g.fillRect(X + 7, Y - 54, 18, 30); g.fillStyle = "#facc48"; g.fillRect(X + 13, Y - 49, 6, 13); g.fillRect(X + 13, Y - 33, 6, 5); }
+    if (F.phase === "reel") {
+      const H1 = 132, L = X > this.c.width / 2 ? X - 62 : X + 48, U = Math.max(74, Math.min(this.c.height - H1 - 12, Y - 60)), at = v => U + H1 - v / 100 * H1;
+      g.fillStyle = "#1b1f3b"; g.fillRect(L - 5, U - 5, 46, H1 + 10); g.fillStyle = "#3f8fd0"; g.fillRect(L, U, 20, H1);
+      g.fillStyle = F.in ? "#60c46e" : "#44994a"; g.fillRect(L, Math.round(at(F.z + F.half)), 20, Math.round(F.half * 2 / 100 * H1));
+      g.fillStyle = "#1b1f3b"; g.fillRect(L - 2, Math.round(at(F.m)) - 4, 24, 8); g.fillStyle = "#fff"; g.fillRect(L, Math.round(at(F.m)) - 2, 20, 4);
+      g.fillStyle = "#3a4078"; g.fillRect(L + 26, U, 10, H1); g.fillStyle = F.p < 25 ? "#ff8d85" : "#facc48"; g.fillRect(L + 26, Math.round(at(F.p)), 10, Math.round(F.p / 100 * H1));
+    }
   }
   // px: canvas pixels across. min: minute of the day. pet(g, x, y, walking): draws the critter that follows.
   drawRoom(t, min, { pet, partner, calm }) {
@@ -378,6 +466,7 @@ export class World {
     if (m.out) {
       if (l.k > .02) { g.globalCompositeOperation = "multiply"; g.fillStyle = `rgb(${l.tint.map(v => Math.round(255 + (v + 40 - 255) * l.k * 1.05)).join()})`; g.fillRect(0, 0, w, h); g.globalCompositeOperation = "lighter"; if (l.k > .2) for (const [x, y, r] of glow) for (let i = 5; i > 0; i--) { g.fillStyle = "rgba(255,214,130,.07)"; g.beginPath(); g.arc(Math.round(x - cx), Math.round(y - cy), r * i / 5, 0, 7); g.fill(); } g.globalCompositeOperation = "source-over"; }
       const sky = this.weather(0); if (sky) this.sky(t, sky, calm);
+      this.tackle(cx, cy, t, calm);
     } else if (l.k > .15) { g.save(); g.beginPath(); g.rect(-cx, -cy, RW * T, (RH - 1) * T); g.clip(); g.globalCompositeOperation = "multiply"; g.fillStyle = "rgb(196,186,214)"; g.fillRect(-cx, -cy, RW * T, RH * T); g.globalCompositeOperation = "lighter"; for (const [x, y, r] of glow) for (let i = 5; i > 0; i--) { g.fillStyle = "rgba(255,214,130,.055)"; g.beginPath(); g.arc(Math.round(x - cx), Math.round(y - cy), r * i / 5, 0, 7); g.fill(); } g.restore(); }
   }
   draw(t, min, { pet, partner, calm }) {
@@ -432,6 +521,7 @@ export class World {
       g.globalCompositeOperation = "source-over";
     }
     const sky = this.weather(Math.floor(this.zone / 3)); if (sky) this.sky(t, sky, calm);
+    this.tackle(cx, cy, t, calm);
   }
   // what the sky's doing over a land: changes on the hour, the same for everybody
   weather(land, now = Date.now()) {

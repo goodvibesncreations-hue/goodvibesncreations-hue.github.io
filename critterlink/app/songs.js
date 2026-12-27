@@ -21,6 +21,8 @@ export const SONGS = {
     m: "A5 1,A5 1,C6 1,A5 1,E5 2,G5 2|F5 1,F5 1,A5 1,F5 1,C5 2,F5 2|G5 1,G5 1,B5 1,G5 1,D5 2,G5 2|A5 3,G5 1,E5 4|A5 1,A5 1,C6 1,A5 1,E6 2,C6 2|A5 1,C6 1,F5 2,A5 4|B5 1,D6 1,G5 2,B5 4|G#5 2,B5 2,E6 4|D6 3,C6 1,A5 2,F5 2|B5 3,A5 1,G5 2,D5 2|C6 3,B5 1,G5 2,E5 2|A5 4,C5 2,F5 2|F5 1,A5 1,D6 2,F5 1,A5 1,D6 2|E5 1,G#5 1,B5 2,E5 1,G#5 1,B5 2|A5 2,C6 2,E6 2,C6 2|B5 2,G#5 2,E5 4" },
   keeper: { bpm: 160, lead: "p12", arp: "pulse", bass: "drive", drums: 2, ch: "Dm Dm Bb C Dm Gm A A Bb C Dm Dm Gm A Dm A",
     m: "D5 1,F5 1,A5 1,D6 1,A5 2,F5 2|D5 1,E5 1,F5 1,G5 1,A5 2,D5 2|D5 1,F5 1,Bb5 1,D6 1,Bb5 2,F5 2|E5 1,G5 1,C6 1,E6 1,C6 2,G5 2|F6 3,E6 1,D6 2,A5 2|Bb5 3,A5 1,G5 2,D5 2|C#6 2,A5 2,E5 2,A5 2|E6 4,C#6 4|D6 4,Bb5 2,F5 2|E6 4,C6 2,G5 2|F6 2,E6 2,D6 2,A5 2|D6 6,- 2|G5 1,Bb5 1,D6 2,Bb5 2,G5 2|A5 1,C#6 1,E6 2,C#6 2,A5 2|D6 2,A5 2,F5 2,A5 2|E5 2,A5 2,C#6 4" },
+  rival: { bpm: 138, lead: "p12", arp: "pulse", bass: "drive", drums: 2, ch: "Cm Cm Ab Bb Cm Fm G G Ab Bb Eb Cm Fm G Cm G",
+    m: "C5 3,Eb5 1,G5 4|Eb5 3,D5 1,C5 4|C5 2,Eb5 2,Ab5 4|F5 3,Eb5 1,D5 4|G5 3,F5 1,Eb5 2,C5 2|Ab5 3,G5 1,F5 2,C5 2|B4 2,D5 2,G5 4|D5 2,F5 2,B4 4|Ab5 2,C6 2,Eb6 4|D6 3,C6 1,Bb5 4|G5 2,Bb5 2,Eb6 4|C6 3,Bb5 1,G5 4|F5 1,Ab5 1,C6 2,Ab5 2,F5 2|G5 1,B5 1,D6 2,B5 2,G5 2|Eb6 2,C6 2,G5 2,Eb5 2|D5 2,G5 2,B5 4" },
 };
 SONGS.egg = { ...SONGS.village, bpm: 74, lead: "sine", echo: 1 };
 const STEP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
