@@ -264,8 +264,10 @@ function toast(t) { toasts.push(t); if (!toastOn) nextToast(); }
 function nextToast() { const t = toasts.shift(), el = $("toast"); clearTimeout(toastOn); if (!t) { toastOn = 0; el.className = ""; return; } el.textContent = t; el.className = "on"; toastOn = setTimeout(nextToast, toasts.length ? 1400 : 2600); }
 
 // ---- the landscape and who's standing in it ----
-const scene = $("scene"), stage = $("stage"), actor = document.createElement("canvas");
-actor.width = actor.height = 192;
+const scene = $("scene"), stage = $("stage");
+// iPhones may copy a canvas later than they're asked to: with one canvas for everybody, the second critter's picture
+// was already in it by the time the first one was copied. So they take turns with four, and nobody's is reused within a frame.
+const actors = [0, 1, 2, 3].map(() => { const c = document.createElement("canvas"); c.width = c.height = 192; return c; }); let turn4 = 0;
 const safeBottom = () => tabs.hidden ? parseFloat(getComputedStyle(tabs).paddingBottom) || 0 : 0;
 const at = { lay: "", W: 0, H: 0, ground: 0, key: "", stars: [] };
 function layout() {
@@ -283,6 +285,7 @@ function layout() {
 }
 const fx = { turn: -1, acts: null, i: 0, from: 0, hp: null, say: "" };
 function put1(p, cx, bottom) {  // the creature the core just drew, standing here (in stage pixels)
+  const actor = actors[turn4 = (turn4 + 1) % 4];
   actor.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(eng.picture(p)), 192, 192), 0, 0);
   stage.getContext("2d").drawImage(actor, Math.round(cx - 96), Math.round(bottom - 176));
 }
