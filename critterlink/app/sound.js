@@ -39,6 +39,14 @@ export class Sound {
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0008, t + len);
     b.connect(q); q.connect(g); g.connect(to); b.start(t, (t * 7.3) % .5); b.stop(t + len + .02); b.onended = () => g.disconnect();
   }
+  rain(on) {  // under everything else, while it lasts
+    if (!this.c || !!this.wet === !!on) return;
+    const c = this.c, t = c.currentTime;
+    if (!on) { const w = this.wet; this.wet = null; w.g.gain.setTargetAtTime(0, t, .4); w.b.stop(t + 2.5); return; }
+    const b = c.createBufferSource(), q = c.createBiquadFilter(), g = c.createGain();
+    b.buffer = this.hiss; b.loop = true; q.type = "bandpass"; q.frequency.value = 1500; q.Q.value = .35; g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(.05, t, .8);
+    b.connect(q); q.connect(g); g.connect(this.noise); b.start(t); this.wet = { b, g };
+  }
   // ---- music ----
   play(name) {  // null: quiet
     this.want = name;
@@ -86,7 +94,7 @@ export class Sound {
   // ---- noises ----
   fx(name, x = 0) {
     if (!this.c || !this.level.noise || (this.c.state !== "running" && !this.offline)) return;
-    const loud = { tap: 4, no: 3.5, step: 22, brush: 5.5, rustle: 5, talk: 3.5, meet: 3, attack: 16, hit: 2.8, strong: 1.7, weak: 3, miss: 11, guard: 4, special: 3, faint: 3, lose: 1.7, join: 2.4, level: 2.8, evolve: 3, stone: .5, gate: 1.8, msg: 2.2, eat: 9, play: 3, egg: 3, hatch: 2.6 }[name] || 1;
+    const loud = { tap: 4, no: 3.5, step: 22, brush: 5.5, rustle: 5, talk: 3.5, meet: 3, attack: 16, hit: 2.8, strong: 1.7, weak: 3, miss: 11, guard: 4, special: 3, faint: 3, lose: 1.7, join: 2.4, level: 2.8, evolve: 3, stone: .5, gate: 1.8, msg: 2.2, eat: 9, play: 3, egg: 3, hatch: 2.6, pick: 5, chest: 2.6, found: 2.4 }[name] || 1;
     const o = this.c.createGain(); o.gain.value = loud; o.connect(this.noise); if (!this.offline) setTimeout(() => o.disconnect(), 5000);
     const t = this.c.currentTime + .005, run = (w, notes, d, v, l = d * .9) => notes.forEach((n, i) => n && this.note(o, w, hz(n), t + i * d, l, v, { r: .05 }));
     const N = {
@@ -106,6 +114,7 @@ export class Sound {
       evolve: () => { for (let i = 0; i < 24; i++) this.note(o, "p25", hz(60 + [0, 4, 7, 12, 7, 4][i % 6] + Math.floor(i / 6) * 2), t + i * .13, .12, .12); },
       stone: () => { run("sine", [64, 71, 76, 80, 83, 88], .16, .28, .7); run("tri", [40, 0, 47], .3, .3, 1.2); }, gate: () => this.note(o, "sine", [90, 720], t, 1.1, .3, { r: .4 }),
       msg: () => run("sine", [79, 84], .09, .22), eat: () => { for (const i of [0, .16, .32]) this.shh(o, t + i, .06, .2, 900, "bandpass", 500); }, play: () => run("p25", [76, 79, 83, 79, 88], .07, .12),
+      pick: () => { this.shh(o, t, .05, .09, 3000, "bandpass"); run("p25", [79, 86], .06, .07); }, chest: () => { this.note(o, "p50", [110, 180], t, .2, .1); run("p25", [0, 0, 0, 72, 76, 79, 84], .07, .14); }, found: () => run("p12", [84, 91, 96], .08, .13),
       egg: () => { this.shh(o, t, .03, .25, 2600, "bandpass"); this.note(o, "tri", hz(60 + x), t, .05, .2); }, hatch: () => { this.shh(o, t, .25, .3, 3200, "bandpass", 700); run("p25", [0, 67, 71, 74, 79, 83, 86], .09, .15); },
     };
     N[name]?.();

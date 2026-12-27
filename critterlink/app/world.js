@@ -2,6 +2,7 @@
 // the critter behind them, things in the brush and people on the roads.
 import { FOLK, LANDS, LOOKS, MARO } from "./folk.js";
 import { light } from "./scene.js";
+import { BERRIES, OUTFITS } from "./jobs.js";
 
 const W = 120, H = 96, T = 32;  // tiles, and canvas pixels in a tile (art is drawn at half that: 16)
 const NONE = 0, PATH = 1, BRUSH = 2, TREE = 3, WATER = 4, ROCK = 5, BRIDGE = 6, SOLID = 7, BLOOM = 8;
@@ -65,6 +66,7 @@ export function makeMap() {
   m.folk.push({ ...MARO, x: 61, y: 49, d: "down" });
   HUB.forEach((h, i) => { const p = roadAt(HOME, [h[0], h[1] + 1], .24, i).map(Math.round); for (const [a, b] of [[2, 0], [-1, 0], [0, 2], [0, -1], [3, 0], [-2, 0], [0, 3], [0, -2]]) { const x = p[0] + a, y = p[1] + b; if (![PATH, SOLID, BRIDGE].includes(m.t[at(x, y)]) && !m.folk.some(f => f.x === x && f.y === y)) { m.t[at(x, y)] = SOLID; m.signs.push({ x, y, land: i }); break; } } });
   edge(m); reach(m, 60, 52);
+  stock(m); reach(m, 60, 52);
   return m;
 }
 function edge(m) { for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (x < 2 || y < 2 || x > m.w - 3 || y > m.h - 3) m.t[y * m.w + x] = m.far ? WATER : Math.floor(m.z[y * m.w + x] / 3) === 1 ? WATER : [2, 4].includes(Math.floor(m.z[y * m.w + x] / 3)) ? ROCK : TREE; }
@@ -75,11 +77,36 @@ function reach(m, x, y) {  // brush nobody can get to becomes something solid
   m.reach = seen;
   for (let k = 0; k < seen.length; k++) if (!seen[k] && !blocked(m.t[k])) m.t[k] = [2, 4].includes(Math.floor(m.z[k] / 3)) ? ROCK : TREE;
 }
+// Bushes, chests and spots for lost things, off the roads. The same for everybody.
+function stock(m) {
+  m.things = []; m.spots = [];
+  const near = new Uint8Array(m.w * m.h);  // how far from a road, up to 6
+  for (let d = 1; d <= 6; d++) for (let y = 1; y < m.h - 1; y++) for (let x = 1; x < m.w - 1; x++) { const k = y * m.w + x; if (near[k] || m.t[k] === PATH || m.t[k] === BRIDGE) continue; for (const n of [1, -1, m.w, -m.w]) if (d === 1 ? m.t[k + n] === PATH || m.t[k + n] === BRIDGE : near[k + n] === d - 1) near[k] = d; }
+  const taken = [...m.folk, ...m.stones, ...m.signs, { x: m.gate[0], y: m.gate[1] }, { x: 60, y: 50 }];
+  for (const land of m.far ? [6] : [0, 1, 2, 3, 4, 5]) {
+    const all = [];
+    for (let y = 3; y < m.h - 3; y++) for (let x = 3; x < m.w - 3; x++) {
+      const k = y * m.w + x;
+      if (!m.reach[k] || (m.t[k] !== NONE && m.t[k] !== BLOOM) || Math.floor(m.z[k] / 3) !== land || (!m.far && Math.hypot(x - HOME[0], y - HOME[1]) < 11)) continue;
+      let open = 0; for (const j of [-1, 0, 1]) for (const i of [-1, 0, 1]) if (!blocked(m.t[k + i + j * m.w])) open++;
+      if (open === 9) all.push({ x, y, far: near[k] || 7, h: hash(x, y, 90) });
+    }
+    const pick = (n, gap, least, order) => { const out = []; for (const lo of [least, 1]) for (const p of [...all].sort(order)) { if (out.length >= n) break; if (p.far < lo || taken.some(q => Math.max(Math.abs(q.x - p.x), Math.abs(q.y - p.y)) < 3) || out.some(q => Math.hypot(q.x - p.x, q.y - p.y) < gap)) continue; out.push(p); taken.push(p); } return out; };
+    const any = (a, b) => a.h - b.h, deep = (a, b) => b.far - a.far || a.h - b.h;
+    if (!m.far) {
+      pick(3, 12, 4, deep).forEach((p, i) => { m.things.push({ kind: "chest", x: p.x, y: p.y, land, i, id: "c" + land + i }); });
+      pick(7, 7, 2, any).forEach((p, i) => { m.things.push({ kind: "bush", x: p.x, y: p.y, land, id: "b" + land + i }); });
+    }
+    pick(m.far ? 1 : 3, 9, 3, (a, b) => hash(a.x, a.y, 91) - hash(b.x, b.y, 91)).forEach(p => m.spots.push({ x: p.x, y: p.y, land }));
+  }
+  for (const q of m.things) m.t[q.y * m.w + q.x] = SOLID;
+}
 export function makeFar() {  // past the gate
   const w = 34, h = 34, m = { w, h, far: true, t: new Uint8Array(w * h), z: new Uint8Array(w * h).fill(18), builds: [], signs: [], stones: [], folk: [] };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = noise(x / 4, y / 4, 60), a = noise(x / 5, y / 5, 61), d = Math.hypot(x - 17, y - 17); m.t[y * w + x] = d > 14.5 ? WATER : d < 3 ? NONE : a > .72 ? WATER : a < .2 ? ROCK : c > .5 ? BRUSH : hash(x, y, 62) < .1 ? BLOOM : NONE; }
   m.gate = [17, 15]; m.t[15 * w + 17] = m.t[15 * w + 18] = SOLID;
   edge(m); reach(m, 17, 17);
+  stock(m);
   return m;
 }
 
@@ -126,6 +153,19 @@ const rock = (b, v) => once("k" + b + v, () => art(20, 24, p => {
 const sign = () => once("sign", () => art(16, 20, p => { p(7, 10, 2, 10, "#5f4230"); p(1, 3, 14, 8, "#b08355"); p(1, 3, 14, 1, "#d9b07c"); p(3, 6, 8, 1, "#5f4230"); p(3, 8, 6, 1, "#5f4230"); }, true));
 const stone = (land, lit) => once("s" + land + lit, () => art(24, 40, p => { const c = lit ? ["#facc48", "#6cb6ff", "#ff8a5c", "#7fd06a", "#fff3a0", "#c4a0ff"][land] : "#3a3f63"; p(4, 34, 16, 6, "#54587a"); p(2, 37, 20, 3, "#454968"); p(6, 6, 12, 29, "#70749a"); p(8, 3, 8, 32, "#7f83aa"); p(8, 3, 3, 32, "#969ac0"); p(10, 9, 4, 1, c); p(9, 10, 1, 4, c); p(14, 10, 1, 4, c); p(10, 14, 4, 1, c); p(11, 11, 2, 2, c); for (const y of [18, 22, 26]) p(11, y, 2, 2, c); }, true));
 const arch = open => once("a" + open, () => art(40, 44, p => { if (open) { p(9, 10, 22, 34, "#2b2a5c"); const r = rnd(5); for (let i = 0; i < 26; i++) p(10 + r() * 19 | 0, 11 + r() * 31 | 0, 1, 1, i % 3 ? "#c4a0ff" : "#f0f0fa"); } p(3, 8, 7, 36, "#70749a"); p(30, 8, 7, 36, "#70749a"); p(6, 3, 28, 8, "#7f83aa"); p(9, 1, 22, 4, "#969ac0"); p(3, 8, 2, 36, "#969ac0"); for (let i = 0; i < 6; i++) p(9 + i * 4, 6, 2, 2, open ? "#facc48" : "#3a3f63"); }, true));
+const bush = (land, full) => once("bush" + land + full, () => art(20, 20, p => { const c = PAL[land], col = ["#ffb03a", "#f3e3c8", "#ff5a3c", "#a8703f", "#ffe45c", "#8ff5dd"][land]; p(3, 5, 14, 13, c[8]); p(1, 8, 18, 8, c[8]); p(4, 4, 11, 10, c[9]); p(2, 8, 12, 5, c[9]); p(5, 5, 6, 4, c[10]); if (full) for (const [x, y] of [[4, 8], [9, 6], [13, 9], [7, 12], [14, 14], [3, 13]]) { p(x, y, 3, 3, col); p(x, y, 1, 1, "#fff"); } }, true));
+const chest = open => once("chest" + open, () => art(18, 18, p => { p(2, 7, 14, 10, "#8a5a34"); p(2, 11, 14, 1, "#5f3d24"); p(2, 7, 2, 10, "#c9974f"); p(14, 7, 2, 10, "#c9974f"); if (open) { p(2, 1, 14, 5, "#6b4428"); p(3, 6, 12, 3, "#2a1a12"); } else { p(2, 4, 14, 5, "#a56f42"); p(2, 4, 14, 1, "#d09a62"); p(7, 8, 4, 4, "#facc48"); p(8, 9, 2, 2, "#5f3d24"); } }, true));
+const lost = f => once("lost" + f, () => art(14, 14, p => { p(4, 7, 6, 4, "#facc48"); p(5, 6, 4, 6, "#ffe9a0"); const a = f ? 1 : 0; for (const [x, y] of [[6 + a, 0], [6 - a, 3], [1, 5 + a], [12, 5 - a]]) p(x, y, 1, 2, "#fff"); }));
+// what's in the bag, 16 by 16
+export const thing = id => once("i" + id, () => art(18, 18, p => {
+  const W2 = "#fff";
+  ({ sunberry() { p(5, 6, 8, 8, "#ffb03a"); p(4, 8, 10, 4, "#ffb03a"); p(6, 7, 2, 2, W2); p(8, 3, 2, 3, "#44994a"); p(10, 3, 3, 2, "#79c95c"); }, reedroot() { p(7, 6, 4, 10, "#f3e3c8"); p(8, 14, 2, 3, "#d9c49a"); p(7, 8, 4, 1, "#c9ad86"); p(7, 11, 4, 1, "#c9ad86"); p(5, 2, 2, 5, "#3f9a72"); p(8, 1, 2, 5, "#74cc97"); p(11, 2, 2, 5, "#3f9a72"); },
+    firepepper() { p(6, 5, 5, 6, "#ff5a3c"); p(8, 10, 4, 4, "#ff5a3c"); p(11, 13, 3, 2, "#d9402a"); p(7, 6, 1, 3, "#ffb09a"); p(7, 2, 3, 3, "#44994a"); }, pinenut() { p(6, 4, 6, 11, "#a8703f"); p(5, 6, 8, 7, "#a8703f"); for (const y of [6, 9, 12]) p(5, y, 8, 1, "#6b4428"); p(8, 2, 2, 2, "#6b4a36"); },
+    wirecorn() { p(6, 3, 6, 11, "#ffe45c"); for (const y of [4, 7, 10]) for (const x of [6, 9]) p(x, y, 2, 2, "#fff6b8"); p(4, 9, 3, 7, "#55905a"); p(11, 9, 3, 7, "#55905a"); p(12, 2, 3, 1, "#6cb6ff"); p(12, 3, 1, 2, "#6cb6ff"); }, glowcap() { p(3, 5, 12, 5, "#5fe0c4"); p(5, 3, 8, 3, "#8ff5dd"); p(6, 4, 2, 2, W2); p(11, 6, 2, 2, W2); p(7, 10, 4, 6, "#e6e0f6"); },
+    honeycake() { p(3, 8, 12, 7, "#d99a4a"); p(3, 6, 12, 3, "#ffd45c"); p(5, 9, 2, 3, "#ffd45c"); p(10, 9, 2, 4, "#ffd45c"); p(8, 3, 2, 3, "#f06ea0"); }, plank() { p(1, 6, 16, 6, "#b08355"); p(1, 6, 16, 1, "#d9b07c"); p(3, 9, 8, 1, "#7a5638"); p(14, 8, 1, 1, "#33304f"); }, lavaglass() { p(6, 3, 5, 12, "#ff7a3c"); p(4, 7, 10, 6, "#c8442a"); p(7, 5, 2, 6, "#ffd45c"); },
+    lantern() { p(5, 6, 8, 9, "#ffe08a"); p(4, 5, 10, 2, "#54587a"); p(4, 14, 10, 2, "#54587a"); p(7, 2, 4, 1, "#8d91b8"); p(8, 8, 2, 5, "#ff9a3c"); }, parcel() { p(3, 5, 12, 10, "#c9974f"); p(8, 5, 2, 10, "#d9553f"); p(3, 9, 12, 2, "#d9553f"); p(6, 3, 3, 2, "#d9553f"); p(10, 3, 3, 2, "#d9553f"); }, locket() { p(5, 1, 8, 1, "#c9ad86"); p(5, 2, 1, 4, "#c9ad86"); p(12, 2, 1, 4, "#c9ad86"); p(5, 6, 8, 9, "#facc48"); p(8, 8, 2, 5, "#7a5bb0"); p(7, 9, 4, 3, "#c4a0ff"); } })[id]?.();
+}, true));
+export const dressed = (look, o) => { const w = OUTFITS[o]?.w; return w ? [look[0], look[1], ...w] : look; };
 const fire = f => once("fire" + f, () => art(20, 20, p => { p(2, 15, 16, 3, "#5f4230"); p(4, 13, 3, 6, "#6b4a36"); p(13, 13, 3, 6, "#6b4a36"); p(6, 6 - f, 8, 10 + f, "#e2703a"); p(8 + f, 3, 3, 12, "#ff9a3c"); p(8, 9, 4, 6, "#facc48"); p(9, 11, 2, 4, "#fff3c4"); }, true));
 function house(b) {
   return once("h" + b.kind + b.s, () => art(b.w * 16, b.h * 16 + 22, p => {
@@ -137,7 +177,7 @@ function house(b) {
 }
 // people: 16 by 22. f: 0 standing, 1 and 2 walking
 export function person(look, d, f) {
-  const [skin, hair, coat, legs, style] = look;
+  const [skin, hair, coat, legs, style, star] = look;
   return once("m" + look.join() + d + f, () => art(18, 24, p0 => {
     const p = (x, y, w, h, c) => p0(d === "left" ? 18 - (x + 1) - w : x + 1, y + 1, w, h, c), side = d === "left" || d === "right", up = d === "up", b = f ? 0 : 1, shoe = "#1f1a24", dark = "rgba(16,18,43,.22)";
     if (side) { if (f) { p(4, 17, 3, 3, legs); p(3, 19, 3, 2, shoe); p(9, 17, 3, 3, legs); p(10, 19, 3, 2, shoe); } else { p(6, 17, 4, 3, legs); p(6, 20, 5, 1, shoe); } }
@@ -151,6 +191,12 @@ export function person(look, d, f) {
     else { p(3, b, 10, 3, hair); p(3, b, 1, 6, hair); p(12, b, 1, 6, hair); if (style === 1) { p(2, 3 + b, 2, 8, hair); p(12, 3 + b, 2, 8, hair); } p(5, 4 + b, 1, 2, "#1f1a24"); p(10, 4 + b, 1, 2, "#1f1a24"); }
     if (style === 2) p(6, 0, 4, 1 + b, hair);
     if (style === 3 && !up) p(side ? 7 : 4, 7 + b, side ? 5 : 8, 3, hair);
+    if (style === 5) { p(2, b, 12, 3, coat); p(2, b, 2, 9, coat); p(12, b, 2, 9, coat); if (up) p(3, b, 10, 9, coat); if (side) p(4, b, 4, 9, coat); p(4, b, 8, 1, "rgba(255,255,255,.25)"); }
+    if (style === 6) { p(1, 2 + b, 14, 2, "#e8c46a"); p(4, b - 1, 8, 3, "#f3d98a"); p(4, 1 + b, 8, 1, "#d9553f"); }
+    if (style === 7) { p(3, b, 10, 3, "#facc48"); p(2, 3 + b, 12, 1, "#d9a02a"); if (!up) { p(side ? 10 : 7, b, 2, 2, "#fff"); } }
+    if (style === 8) { p(3, b, 10, 3, "#f0f0fa"); p(3, 3 + b, 10, 1, "#28304f"); if (!up) p(side ? 9 : 7, 1 + b, 2, 1, "#facc48"); }
+    if (style === 9) { p(4, b - 1, 8, 1, "#33304f"); p(2, 3 + b, 2, 4, "#6cb6ff"); if (!side) p(12, 3 + b, 2, 4, "#6cb6ff"); }
+    if (star) for (const [x, y] of [[5, 11], [9, 13], [6, 15]]) p(x, y + b, 1, 1, "#ffe9a0");
     if (style === 4) { p(3, b, 10, 3, "#d9553f"); p(3, 2 + b, 10, 1, "#f3e3c8"); }
   }, true));
 }
@@ -159,7 +205,7 @@ export function person(look, d, f) {
 export class World {
   constructor(canvas, hooks, saved) {
     this.c = canvas; this.g = canvas.getContext("2d"); this.k = hooks;
-    this.s = { x: 60, y: 53, d: "down", far: 0, lit: 0, beat: {}, seen: [], look: 0, ...(saved || {}) };
+    this.s = { x: 60, y: 53, d: "down", far: 0, lit: 0, beat: {}, seen: [], look: 0, bag: {}, got: {}, jobs: {}, fits: [], fit: null, run: 0, ...(saved || {}) };
     this.maps = [makeMap(), makeFar()];
     this.want = null; this.moving = 0; this.from = [this.s.x, this.s.y]; this.foot = 0; this.cool = 4; this.steps = 0; this.rustle = []; this.friends = []; this.tail = null; this.zone = -1; this.stop = 0;
     if (blocked(this.tile(this.s.x, this.s.y))) { this.s.x = 60; this.s.y = 53; this.s.far = 0; }
@@ -179,15 +225,19 @@ export class World {
     const sg = m.signs.find(q => q.x === x && q.y === y); if (sg) return { kind: "sign", land: sg.land };
     if (y === m.gate[1] && (x === m.gate[0] || x === m.gate[0] + 1)) return { kind: "gate" };
     if (m.fire && x === m.fire[0] && y === m.fire[1]) return { kind: "fire" };
+    const th = m.things.find(q => q.x === x && q.y === y); if (th) return { kind: th.kind, q: th };
     return null;
   }
+  // lost things: they lie where they lie once somebody's asked you to look
+  finds() { return this.m.spots.map((q, i) => { const n = this.m.spots.slice(0, i).filter(o => o.land === q.land).length, id = this.k.lost(q.land, n); return id ? { ...q, item: id, n } : null; }).filter(Boolean); }
+  jump(x, y) { this.s.far = 0; this.s.x = x; this.s.y = y; this.s.d = "down"; this.settle(); this.zone = -1; this.cool = 6; this.k.save(this.s); this.look(); }
   go(far) { this.s.far = far; [this.s.x, this.s.y] = far ? [17, 17] : [GATE[0], GATE[1] + 2]; this.s.d = "down"; this.settle(); this.zone = -1; this.cool = 6; this.k.save(this.s); this.look(); }
   look() { const z = this.m.z[this.s.y * this.m.w + this.s.x]; if (z !== this.zone) { this.zone = z; if (!this.s.seen.includes(z)) this.s.seen.push(z); this.k.zone(z); } }
   tick(now) {
     const dt = Math.min(60, now - (this.last || now)); this.last = now;
     if (this.stop > now) return;
     if (this.moving) {
-      this.moving -= dt / 205;
+      this.moving -= dt / (this.s.run ? 128 : 205);
       if (this.moving <= 0) { this.moving = 0; this.arrived(now); }
     }
     if (!this.moving && this.want && this.stop <= now) {
@@ -206,6 +256,8 @@ export class World {
     this.steps++; if (this.cool > 0) this.cool--;
     this.look();
     if (this.steps % 25 === 0) this.k.save(this.s);
+    const found = this.finds().find(q => q.x === this.s.x && q.y === this.s.y);
+    if (found) { this.k.found(found); return; }
     if (this.tile(this.s.x, this.s.y) !== BRUSH) return;
     const r = this.rustle.findIndex(q => q.x === this.s.x && q.y === this.s.y);
     if (r >= 0 || (!this.cool && Math.random() < .045)) { if (r >= 0) this.rustle.splice(r, 1); this.cool = 8; this.want = null; this.stop = now + 100; this.k.save(this.s); this.k.meet(); }
@@ -241,15 +293,17 @@ export class World {
     for (const s of m.signs) up.push([(s.y + 1) * T - 2, () => put(sign(), s.x * T, s.y * T - 10)]);
     for (const s of m.stones) { const on = this.s.lit >> s.land & 1; up.push([(s.y + 1) * T - 2, () => put(stone(s.land, on), s.x * T - 8, s.y * T - 50)]); if (on) glow.push([s.x * T + 16, s.y * T - 10, 96, "255,226,140", .42]); }
     { const [gx, gy] = m.gate, on = m.far || this.s.lit === 63; up.push([(gy + 1) * T - 2, () => put(arch(on ? 1 : 0), gx * T - 8, gy * T - 58)]); if (on) glow.push([gx * T + 32, gy * T - 10, 110, "190,160,255", .4]); }
+    for (const q of m.things) if (q.x > x0 - 2 && q.x < x1 + 1 && q.y > y0 - 2 && q.y < y1 + 2) up.push([(q.y + 1) * T - 2, () => { shade(q.x * T + 16, q.y * T + 28, 14); if (q.kind === "chest") put(chest(this.s.got[q.id] ? 1 : 0), q.x * T - 2, q.y * T - 6); else put(bush(q.land, this.k.ripe(q) ? 1 : 0), q.x * T - 4, q.y * T - 10); }]);
+    for (const q of this.finds()) { up.push([(q.y + 1) * T - 4, () => put(lost(f), q.x * T + 2, q.y * T + (calm ? 0 : Math.round(2 * Math.sin(t / 260))))]); glow.push([q.x * T + 16, q.y * T + 14, 44, "255,240,170", .4]); }
     if (m.fire) { const [fx, fy] = m.fire; up.push([(fy + 1) * T - 2, () => put(fire(f), fx * T - 4, fy * T - 10)]); glow.push([fx * T + 16, fy * T + 8, 120 + f * 5, "255,170,80", .5]); }
     const shade = (x, y, r) => { g.fillStyle = "rgba(16,18,43,.28)"; g.fillRect(Math.round(x - r - cx), Math.round(y - 3 - cy), r * 2, 4); g.fillRect(Math.round(x - r + 3 - cx), Math.round(y - 5 - cy), r * 2 - 6, 8); };
     for (const p of this.folk()) if (p.x > x0 - 3 && p.x < x1 + 2 && p.y > y0 - 2 && p.y < y1 + 3) {
       const near = Math.abs(p.x - this.s.x) + Math.abs(p.y - this.s.y) === 1, d = near ? (p.x < this.s.x ? "right" : p.x > this.s.x ? "left" : p.y < this.s.y ? "down" : "up") : p.d;
-      up.push([(p.y + 1) * T - 2, () => { shade(p.x * T + 16, p.y * T + 29, 12); put(person(p.look, d, 0), p.x * T - 2, p.y * T - 18); if (p.keeper !== undefined ? !(this.s.lit >> p.keeper & 1) : p.friend !== undefined || (p.hi && this.k.fresh(p))) { const o = calm ? 0 : Math.round(2 * Math.sin(t / 300)); g.fillStyle = "#1b1f3b"; g.fillRect(p.x * T + 11 - cx, p.y * T - 36 + o - cy, 10, 14); g.fillStyle = p.friend !== undefined ? "#60c46e" : "#facc48"; g.fillRect(p.x * T + 14 - cx, p.y * T - 34 + o - cy, 4, 6); g.fillRect(p.x * T + 14 - cx, p.y * T - 26 + o - cy, 4, 2); } }]);
+      up.push([(p.y + 1) * T - 2, () => { shade(p.x * T + 16, p.y * T + 29, 12); put(person(p.look, d, 0), p.x * T - 2, p.y * T - 18); const mk = p.friend !== undefined ? "#60c46e" : p.hi ? this.k.mark(p) : null; if (mk) { const o = calm ? 0 : Math.round(2 * Math.sin(t / 300)); g.fillStyle = "#1b1f3b"; g.fillRect(p.x * T + 11 - cx, p.y * T - 36 + o - cy, 10, 14); g.fillStyle = mk; g.fillRect(p.x * T + 14 - cx, p.y * T - 34 + o - cy, 4, 6); g.fillRect(p.x * T + 14 - cx, p.y * T - 26 + o - cy, 4, 2); } }]);
       if (p.friend !== undefined) up.push([(p.y + 1) * T - 4, () => partner(g, p, (p.x + (p.d === "left" ? 1 : p.d === "right" ? -1 : 1)) * T + 16 - cx, p.y * T + 28 - cy)]);
     }
     if (tx !== X || ty !== Y) up.push([ty + T - 2.5, () => { shade(tx + 16, ty + 29, 14); pet(g, tx + 16 - cx, ty + 30 - cy, walk); }]);
-    up.push([Y + T - 2, () => { shade(X + 16, Y + 29, 12); put(person(LOOKS[this.s.look % LOOKS.length], this.s.d, foots), X - 2, Y - 18); }]);
+    up.push([Y + T - 2, () => { shade(X + 16, Y + 29, 12); put(person(dressed(LOOKS[this.s.look % LOOKS.length], this.s.fit), this.s.d, foots), X - 2, Y - 18); }]);
     up.sort((a, b) => a[0] - b[0]).forEach(e => e[1]());
     // the time of day, and what glows in it
     const l = m.far ? { tint: [60, 60, 130], k: .35 } : light(min);
@@ -258,6 +312,29 @@ export class World {
       g.globalCompositeOperation = "lighter";
       if (l.k > .2) for (const [x, y, r, col, a] of glow) for (let i = 5; i > 0; i--) { g.fillStyle = `rgba(${col},${a * l.k * .22})`; g.beginPath(); g.arc(Math.round(x - cx), Math.round(y - cy), r * i / 5, 0, 7); g.fill(); }
       g.globalCompositeOperation = "source-over";
+    }
+    const sky = this.weather(Math.floor(this.zone / 3)); if (sky) this.sky(t, sky, calm);
+  }
+  // what the sky's doing over a land: changes on the hour, the same for everybody
+  weather(land, now = Date.now()) {
+    if (this.s.far) return null;
+    const h = Math.floor(now / 3600000), r = hash(h % 100003, land, 95), mo = new Date(now).getMonth(), wet = [.24, .3, 0, .24, .34, 0][land], cold = mo === 11 || mo < 2;
+    if (r < wet) return cold && (land === 0 || land === 3) ? "snow" : "rain";
+    if (land === 2) return r < .45 ? "ash" : null;
+    if (land === 5) return r < .7 ? "motes" : "fog";
+    return (land === 1 || land === 3) && r > .78 ? "fog" : null;
+  }
+  sky(t, kind, calm) {
+    const g = this.g, w = this.c.width, h = this.c.height, n = Math.round(w * h / 2600), ox = this.s.x * T, oy = this.s.y * T;
+    if (calm) t = 0;
+    if (kind === "fog") { for (let i = 0; i < 7; i++) { const y = (i * h / 6 + 20 * Math.sin(t / 5200 + i)) | 0, x = ((t / (60 + i * 9) + i * 170) % (w + 400)) - 300; g.fillStyle = "rgba(220,228,244,.055)"; for (let k = 0; k < 7; k++) g.fillRect((x + k * 22 + (k * i % 3) * 8) | 0, y + (k * 7 >> 1) * 2, 330 - k * 44, 64 - (k * 7 >> 1) * 4); } g.fillStyle = "rgba(200,210,232,.16)"; g.fillRect(0, 0, w, h); return; }
+    if (kind === "rain") { g.fillStyle = "rgba(24,32,74,.16)"; g.fillRect(0, 0, w, h); }
+    for (let i = 0; i < n; i++) {
+      const a = hash(i, 1, 96), b = hash(i, 2, 96);
+      if (kind === "rain") { const y = (b * h * 7 + t * (.62 + a * .2)) % (h + 20) - 10, x = (a * w * 9 - y * .22 + w) % w; g.fillStyle = "rgba(190,216,255,.5)"; g.fillRect(x | 0, y | 0, 2, 8); g.fillRect((x - 1) | 0, (y + 6) | 0, 2, 4); }
+      else if (kind === "snow") { const y = (b * h * 5 + t * (.03 + a * .03)) % (h + 8) - 4, x = (a * w * 7 + 10 * Math.sin(t / 900 + i)) % w; g.fillStyle = "rgba(255,255,255,.85)"; g.fillRect(x | 0, y | 0, i % 3 ? 2 : 4, i % 3 ? 2 : 4); }
+      else if (kind === "ash") { if (i % 2) continue; const y = h - (b * h * 5 + t * (.02 + a * .03)) % (h + 8), x = (a * w * 7 + 14 * Math.sin(t / 1100 + i)) % w; g.fillStyle = i % 4 ? "rgba(90,70,74,.6)" : "rgba(255,150,70,.9)"; g.fillRect(x | 0, y | 0, 2, 2); }
+      else if (kind === "motes") { if (i % 3) continue; const x = (a * w * 5 + 18 * Math.sin(t / 2100 + i) - ox * .5 % w + w * 9) % w, y = (b * h * 5 + 14 * Math.cos(t / 1700 + i * 2) - oy * .5 % h + h * 9) % h; g.fillStyle = `rgba(143,245,221,${(.35 + .35 * Math.sin(t / 600 + i)).toFixed(2)})`; g.fillRect(x | 0, y | 0, 4, 4); }
     }
   }
   chart(c) {  // the whole Reach on a small canvas; places you haven't been stay dark

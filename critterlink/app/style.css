@@ -64,7 +64,13 @@ input::placeholder { color: #9297c0; }
 #pad .on { background: var(--line); }
 #actBtn { position: absolute; right: 22px; top: 30px; width: 104px; height: 104px; border-radius: 52px; }
 #actBtn.on { background: var(--gold); color: #1b1f3b; }
-#mapBtn { position: absolute; right: 142px; bottom: 14px; min-height: 44px; padding: 8px 16px; }
+#mid { position: absolute; left: 182px; right: 134px; top: 14px; display: grid; gap: 8px; justify-items: center; }
+#mid button { width: 100%; max-width: 92px; min-height: 48px; padding: 6px 2px; }
+#mid [aria-pressed=true] { background: var(--green); color: #1b1f3b; }
+.looks.fits { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 8px; } .fits button { font-size: 14px; font-weight: 400; } .fits button[aria-pressed=true] { color: #1b1f3b; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .fits img { display: block; margin: 0 auto 4px; }
+.thing { display: flex; align-items: center; gap: 12px; } .thing img { width: 40px; height: 40px; image-rendering: pixelated; flex: none; } .thing > span { flex: 1; min-width: 0; } .thing b { font: 400 24px/1 Jersey, Atkinson, sans-serif; display: block; }
+.thing button { flex: none; min-width: 76px; padding: 10px; }
+.got { display: flex; flex-wrap: wrap; gap: 6px 16px; } .got span { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; } .got img { width: 32px; height: 32px; image-rendering: pixelated; }
 #wipe { position: absolute; inset: 0; pointer-events: none; }
 #wipe i { position: absolute; left: 0; right: 0; height: 12.6%; background: #12152c; animation: wipe .42s steps(8) both; }
 #wipe i:nth-child(odd) { transform-origin: left; } #wipe i:nth-child(even) { transform-origin: right; }
@@ -131,8 +137,9 @@ input::placeholder { color: #9297c0; }
 #toast { position: absolute; left: 20px; right: 20px; top: calc(136px + env(safe-area-inset-top, 0px)); padding: 12px 14px; background: var(--text); color: #1b1f3b; font-weight: 700; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .2s; }
 #toast.on { opacity: 1; }
 #view:not(.scene) ~ #toast { top: auto; bottom: calc(var(--tabs) + 12px); }
-#deck:not([hidden]) ~ #toast { top: calc(58px + env(safe-area-inset-top, 0px)) !important; bottom: auto !important; padding: 8px 12px; }
+#deck:not([hidden]) ~ #toast { top: calc(76px + env(safe-area-inset-top, 0px)) !important; bottom: auto !important; padding: 8px 12px; }
 #over:not([hidden]) ~ #toast { top: calc(20px + env(safe-area-inset-top, 0px)); bottom: auto; }
-@media (max-height: 700px) { #deck { height: 172px; } #pad { top: 6px; left: 12px; } #actBtn { top: 16px; } }
+@media (max-height: 700px) { #deck { height: 172px; } #pad { top: 6px; left: 12px; } #actBtn { top: 16px; } #mid { top: 6px; gap: 5px; } }
+@media (max-width: 374px) { #pad { left: 8px; } #actBtn { right: 10px; width: 92px; height: 92px; } #mid { left: 170px; right: 108px; } }
 @media (max-height: 620px) { h1 { font-size: 34px; } .soil { gap: 8px; } .moves button { min-height: 50px; } }
 @media (prefers-reduced-motion: reduce) { #wipe i { animation-duration: .01s; } * { transition: none !important; } button:active { transform: none; } }

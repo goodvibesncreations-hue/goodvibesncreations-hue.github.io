@@ -81,7 +81,7 @@ export class Line {
     } catch (e) {}
     this.bad = gap < 0 ? this.bad + 1 : 0;
     if (this.state !== "locked") this.state = this.bad > 1 ? "off" : this.bad ? this.state : "on";
-    this.at = this.e.now() + (gap < 0 ? Math.min(60000, 2000 * 2 ** this.bad) : Math.max(gap, 400));
+    this.at = this.e.now() + (gap < 0 ? Math.min(this.e.x.net_live() ? 3000 : 60000, 2000 * 2 ** this.bad) : Math.max(gap, 400));
     this.busy = false;
   }
   leaving() {  // the app is going away: say so (friends see "offline" right away)

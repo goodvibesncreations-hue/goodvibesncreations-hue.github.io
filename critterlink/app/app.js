@@ -1,7 +1,8 @@
 import { Engine, Saves, Line, Backup } from "./engine.js";
 import { paint } from "./scene.js";
 import { Sound } from "./sound.js";
-import { World, person, LANDS, LOOKS } from "./world.js";
+import { World, person, dressed, thing, LANDS, LOOKS } from "./world.js";
+import { ITEMS, BERRIES, OUTFITS, JOBS, CHEST } from "./jobs.js";
 
 const $ = id => document.getElementById(id), view = $("view"), over = $("over"), tabs = $("tabs");
 const esc = t => String(t).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
@@ -88,9 +89,10 @@ function fightPage() {
   }
   return `<div class="head">${side(f.me, 0, "")}${side(f.them, 1, "right")}</div><div class="soil low"><p class="tell" role="status">${t}</p>${b}</div>`;
 }
+const SKY = { rain: "Rain", snow: "Snow", fog: "Fog", ash: "Ash on the wind" };
 function worldPage() {
   const n = [0, 1, 2, 3, 4, 5].filter(i => world.s.lit >> i & 1).length;
-  return `<div class="head"><div><h2>${S.place ? S.place.name : ""}</h2></div><div class="right"><p>${world.s.far ? "" : n === 6 ? "All six stones lit" : n + " of 6 stones lit"}</p></div></div>`;
+  return `<div class="head"><div><h2>${S.place ? S.place.name : ""}</h2><p>${SKY[world.weather(landNow())] || ""}</p></div><div class="right"><p>${world.s.far ? "" : n === 6 ? "All six stones lit" : n + " of 6 stones lit"}</p></div></div>`;
 }
 let dexSeen = "", dexHtml = "";
 function crittersPage() {
@@ -105,7 +107,7 @@ function crittersPage() {
   }
   return `<div class="page"><h1>Critters</h1><div class="seg" role="tablist">${[["team", "Team"], ["box", "Box" + (S.box ? " " + S.box : "")], ["dex", "Dex"]].map(([k, t]) => `<button role="tab" aria-selected="${seg === k}" data-act="seg" data-i="${k}">${t}</button>`).join("")}</div>${b}</div>`;
 }
-const lookPics = [], lookPic = i => lookPics[i] ??= person(LOOKS[i], "down", 0).toDataURL();
+const lookPics = {}, lookPic = (i, fit) => lookPics[i + (fit || "")] ??= person(dressed(LOOKS[i], fit), "down", 0).toDataURL();
 const ago = s => s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + " min ago" : s < 172800 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " days ago";
 const status = f => f.on ? `<span class="dot on"></span>Online` : `<span class="dot"></span>${f.heard ? "Last seen " + ago(f.ago / 1000) : "Not seen yet"}`;
 const lineSay = () => line.state === "off" ? "Can't reach the internet right now." : line.state === "locked" ? "The server didn't accept this app. Unlock it again in More." : "";
@@ -136,6 +138,7 @@ function morePage() {
   <div class="row" style="margin-top:8px">${ask === "code" ? `<button data-act="copy" data-i="${backup.code()}">Copy it</button>` : `<button data-act="showcode">Show my code</button>`}<button data-act="backup">Back up now</button></div>
   <p class="small dim" role="status" style="margin-top:8px">${note ? esc(note) : at ? "Last backup " + ago((Date.now() - at) / 1000) + ". It also happens by itself." : "Not backed up yet."}</p>
   <h2>Your look</h2><div class="looks">${LOOKS.map((l, i) => `<button data-act="wear" data-i="${i}" aria-pressed="${world.s.look === i}" aria-label="Look ${i + 1}"><img alt="" src="${lookPic(i)}"></button>`).join("")}</div>
+  ${world.s.fits.length ? `<div class="looks fits">${[null, ...world.s.fits].map(f => `<button data-act="dress" data-i="${f || ""}" aria-pressed="${world.s.fit === f}"><img alt="" src="${lookPic(world.s.look, f)}">${f ? OUTFITS[f].n : "My own"}</button>`).join("")}</div>` : `<p class="small dim" style="margin-top:8px">Some of the people you help will give you clothes.</p>`}
   <h2>Sound</h2>${[["clMusic", "Music", 2], ["clNoise", "Sounds", 2]].map(([k, t, d]) => `<div class="row" style="align-items:center;margin-top:8px" role="group" aria-label="${t}"><span style="flex:1.2">${t}</span>${["Off", "Low", "On"].map((n, i) => `<button data-act="loud" data-i="${k},${i}" class="${lvl(k, d) === i ? "main" : ""}" aria-pressed="${lvl(k, d) === i}" aria-label="${t} ${n}">${n}</button>`).join("")}</div>`).join("")}
   <p class="small dim" style="margin-top:8px">${apple ? "Hear nothing? Turn off silent mode on your iPhone, then turn the volume up." : "Hear nothing? Turn up your phone's media volume."}</p>
   <h2>Record</h2><p>${S.wins} won and ${S.losses} lost against friends. ${S.tier[0] + S.tier.slice(1).toLowerCase()} rank, ${S.rank} points.</p>
@@ -165,7 +168,8 @@ function overlay() {
   if (S.askOwn !== undefined) return sheet(`Is ${esc(S.askName)} your own device?`, `<p>Then critters can travel between the two, and you share one Dex.</p><p class="small">It asks you the same thing about this phone.</p><button class="main" data-act="ownnew" data-i="1">Yes, it's mine</button><button data-act="ownnew" data-i="0">No, a friend's</button>`);
   if (S.link === 6) return sheet(`${esc(S.linkName)} typed your code`, `<p>Is that who you gave it to? You'll be able to chat, battle and trade.</p><button class="main" data-act="linkyes">Yes, link us</button><button data-act="linkno">No</button>`);
   if (S.link === 2) return sheet(`This is ${esc(S.linkName)}'s code`, `<p>Link with them? They get asked too.</p><button class="main" data-act="linkyes">Link</button><button data-act="linkno">Cancel</button>`);
-  if (talk) return sheet(talk.name, `<p class="said">${talk.say}</p>${talk.map ? `<canvas class="chart" id="chart" role="img" aria-label="Map of the Reach"></canvas>` : ""}${talk.yes ? `<button class="main" data-act="talkyes">${talk.yes}</button><button data-act="talkno">${talk.no}</button>` : `<button class="main" data-act="talkno">${talk.no}</button>`}`);
+  if (ask && ask.bag) return bagPage();
+  if (talk) return sheet(talk.name, `<p class="said">${talk.say}</p>${talk.got ? gotRow(talk.got) : ""}${talk.map ? `<canvas class="chart" id="chart" role="img" aria-label="Map of the Reach"></canvas>` : ""}${talk.map && talk.more ? `<div class="two">` : ""}${(talk.more || []).map(([t, , main], i) => `<button${main ? ` class="main"` : ""} data-act="talkmore" data-i="${i}">${t}</button>`).join("")}${talk.map && talk.more ? "</div>" : ""}${talk.yes ? `<button class="main" data-act="talkyes">${talk.yes}</button><button data-act="talkno">${talk.no}</button>` : `<button class="${talk.more?.length ? "quiet" : "main"}" data-act="talkno">${talk.no}</button>`}`);
   if (ask && ask.give !== undefined) { const c = S.team[ask.give]; return sheet(`Offer ${esc(c.n)}`, `<div class="swap"><div>${img(c)}<br>${kind(c)}</div></div><button class="main" data-act="offer" data-i="0">Trade for one of theirs</button><button data-act="offer" data-i="1">Give as a gift</button><button class="quiet" data-act="close">Back</button>`); }
   if (ask && ask.c) {
     const c = ask.c, k = ask.k, i = +k.slice(1), max = Math.max(c.hp || 0, c.atk || 0, c.def || 0, c.spd || 0, 60);
@@ -192,6 +196,7 @@ function tune(m) {
 }
 function listen(m) {  // after every look at the game
   snd.night = !!S.night;
+  snd.rain(m === "world" && world && world.weather(landNow()) === "rain");
   if (!$("wipe")) snd.want = tune(m);
   const w = S.with ? S.with.stage : 0;
   if (w !== heard.with) { if (w === 2 || w === 4) snd.fx("meet"); if (w === 8) snd.fx(S.with.ok ? "join" : "no"); heard.with = w; }
@@ -246,7 +251,7 @@ function render() {
 }
 let toasts = [], toastOn = 0;
 function toast(t) { toasts.push(t); if (!toastOn) nextToast(); }
-function nextToast() { const t = toasts.shift(), el = $("toast"); clearTimeout(toastOn); if (!t) { toastOn = 0; el.className = ""; return; } el.textContent = t; el.className = "on"; toastOn = setTimeout(nextToast, 2600); }
+function nextToast() { const t = toasts.shift(), el = $("toast"); clearTimeout(toastOn); if (!t) { toastOn = 0; el.className = ""; return; } el.textContent = t; el.className = "on"; toastOn = setTimeout(nextToast, toasts.length ? 1400 : 2600); }
 
 // ---- the landscape and who's standing in it ----
 const scene = $("scene"), stage = $("stage"), actor = document.createElement("canvas");
@@ -319,7 +324,8 @@ function frame(t) {
     if (t - drawn < 24) return;
     drawn = t;
     world.draw(t, +(debug.get("min") || S.min), { calm: calm.matches, pet: walker, partner });
-    const a = world.facing(), b = $("actBtn"), w = a ? { folk: "Talk", friend: "Talk", stone: "Look", sign: "Read", gate: "Look", fire: "Warm up" }[a.kind] : "";
+    const a = world.facing(), b = $("actBtn"), w = a ? { folk: "Talk", friend: "Talk", stone: "Look", sign: "Read", gate: "Look", fire: "Warm up", bush: a.q && ripe(a.q) ? "Pick" : "Look", chest: a.q && world.s.got[a.q.id] ? "Look" : "Open" }[a.kind] : "";
+    $("runBtn").setAttribute("aria-pressed", world.s.run ? "true" : "false");
     if (b.dataset.w !== w) { b.dataset.w = w; b.textContent = w || "Look"; b.className = w ? "on" : ""; b.disabled = !w; }
     return;
   }
@@ -379,13 +385,82 @@ function startWorld() {
   world = new World($("world"), {
     save: keepWorld,
     zone: z => x.arrive(z),
-    fresh: p => world.s.beat[p.id] !== today(),
-    meet: () => { snd.fx("meet"); snd.want = "battle"; wipe(() => { x.meet(); }); },
+    ripe, lost, found, mark,
+    meet: () => { snd.fx("meet"); snd.want = "battle"; wipe(() => { if (x.meet()) tally("meet"); }); },
     step: t => snd.fx(t === 2 ? "brush" : "step", t === 1),
     rustle: () => snd.fx("rustle"),
   }, old);
   world.look();
+  if (old && !old.bag) say("The Reach", `There's more out here than you left. The bushes off the road have berries on them, and somebody's hidden chests well away from it.<br><br>People with a blue mark over their heads could use a hand. Run, Bag and Map are beside the pad.`, "", "Go and look");
   if (!old) { keepWorld(); say("The Reach", `${S.lead.lv < 2 && !S.team.length ? `${esc(S.lead.n)} climbs out of the egg and onto your boot, as if you'd both agreed on this already.` : `${esc(S.lead.n)} has been restless for days. Now you know why: there's a whole country out here.`}<br><br>You're at a campfire where six roads meet. The old man beside it looks like he's been expecting you.`, "", "Look around"); }
+}
+// ---- what's in the bag, and what people need ----
+const landNow = () => world.s.far ? 6 : Math.max(0, Math.floor(world.zone / 3));
+const nice = (id, n) => `${n} ${(n === 1 ? ITEMS[id].n : ITEMS[id].p).toLowerCase()}`;
+const icons = {}, icon = id => `<img alt="" src="${icons[id] ??= thing(id).toDataURL()}">`;
+const gotRow = g => `<div class="got">${Object.entries(g).map(([k, n]) => k === "xp" ? `<span>+${n} XP</span>` : k === "outfit" ? `<span><img alt="" style="width:auto" src="${lookPic(world.s.look, n)}">${OUTFITS[n].n} outfit</span>` : `<span>${icon(k)}${nice(k, n)}</span>`).join("")}</div>${g.outfit ? `<p class="small dim">Put it on in More, under Your look.</p>` : ""}`;
+function gain(g) {
+  const s = world.s;
+  for (const [k, n] of Object.entries(g)) if (k === "xp") x.reward(n); else if (k === "outfit") { if (!s.fits.includes(n)) s.fits.push(n); } else s.bag[k] = Math.min(99, (s.bag[k] || 0) + n);
+  keepWorld();
+}
+const ripe = q => world.s.got[q.id] !== today();
+function pickBush(q) {
+  const id = BERRIES[q.land];
+  if (!ripe(q)) { say(ITEMS[id].n + " bush", "You've had all of these. There'll be more tomorrow."); return; }
+  const n = 1 + (q.x + q.y + today()) % 2;
+  world.s.got[q.id] = today(); gain({ [id]: n }); snd.fx("pick"); toast(`${n > 1 ? n + " " : ""}${n > 1 ? ITEMS[id].p.toLowerCase() : ITEMS[id].n}. You have ${world.s.bag[id]}.`);
+}
+function openChest(q) {
+  if (world.s.got[q.id]) { say("A chest", "Empty now. It smells of cedar."); return; }
+  const g = CHEST(q.land, q.i);
+  world.s.got[q.id] = today(); gain(g); snd.fx("chest");
+  talk = { name: "A chest", say: "Somebody hid this well. Not well enough.", got: g, no: "Take it all" };
+}
+const job = id => world.s.jobs[id];
+function lost(land, n) { for (const id in JOBS) { const d = JOBS[id].drop, j = job(id); if (d && d[1] === land && n < d[2] && j && j.on && !j.f.includes(n)) return d[0]; } return null; }
+function found(q) {
+  for (const id in JOBS) { const d = JOBS[id].drop, j = job(id); if (d && d[0] === q.item && j && j.on && !j.f.includes(q.n)) { j.f.push(q.n); gain({ [q.item]: 1 }); snd.fx("found"); toast(ITEMS[q.item].n + (d[2] > 1 ? `! That's ${j.f.length} of ${d[2]}.` : "! Take it back to " + nameOf(id) + ".")); return; } }
+}
+const nameOf = id => world.maps[0].folk.find(p => p.id === id).name;
+function ready(id) { const J = JOBS[id], j = job(id); return !!(j && j.on) && (J.need ? Object.entries(J.need).every(([k, n]) => (world.s.bag[k] || 0) >= n) : J.count ? j.c >= J.count[2] : !!j.h); }
+function howFar(id) { const J = JOBS[id], j = job(id); if (J.drop && J.drop[2] === 1) return world.s.bag[J.drop[0]] ? "Found" : "Not found yet"; return J.need ? Object.entries(J.need).map(([k, n]) => `${Math.min(n, world.s.bag[k] || 0)} of ${nice(k, n)}`).join(", ") : J.count ? `${Math.min(j.c, J.count[2])} of ${J.count[2]}` : j.h ? "Delivered" : "Not delivered yet"; }
+function tally(what) { for (const id in JOBS) { const c = JOBS[id].count, j = job(id); if (c && j && j.on && c[0] === what && c[1] === landNow() && j.c < c[2]) { j.c++; keepWorld(); toast(j.c < c[2] ? `For ${nameOf(id)}: ${j.c} of ${c[2]}` : `That's all of them. Go and tell ${nameOf(id)}.`); } } }
+// the mark over somebody's head: blue if there's a job to start or finish, gold if they'll battle
+function mark(p) {
+  if (p.keeper !== undefined) return world.s.lit >> p.keeper & 1 ? null : "#facc48";
+  if (!job(p.id) || ready(p.id) || (p.id === "yuki" && world.s.bag.parcel && job("dev")?.on)) return "#6cd8ff";
+  return world.s.beat[p.id] !== today() ? "#facc48" : null;
+}
+function chatWith(p) {
+  const J = JOBS[p.id], j = job(p.id), s = world.s, fresh = s.beat[p.id] !== today(), battle = fresh ? [["Battle", () => fightWith(p)]] : [];
+  if (p.id === "yuki" && s.bag.parcel && job("dev")?.on) { delete s.bag.parcel; job("dev").h = 1; keepWorld(); snd.fx("found"); say(p.name, JOBS.dev.hand); return; }
+  if (!j) { talk = { name: p.name, say: fresh ? p.hi : p.win, no: "Bye", more: [["Need a hand with anything?", () => { talk = { name: p.name, say: J.ask, yes: "I'll do it", no: "Maybe later", go: () => takeJob(p) }; }, 1], ...battle] }; return; }
+  if (ready(p.id)) {
+    if (J.need) for (const [k, n] of Object.entries(J.need)) if (!(s.bag[k] -= n)) delete s.bag[k];
+    s.jobs[p.id] = { done: today() }; gain(J.give); snd.fx("win");
+    talk = { name: p.name, say: J.done, got: J.give, no: "Thank you" };
+    return;
+  }
+  talk = { name: p.name, say: j.on ? `${J.hint}<br><b>${howFar(p.id)}</b>` : J.after, no: "Bye", more: battle.map(b => [b[0], b[1], 1]) };
+}
+function takeJob(p) {
+  world.s.jobs[p.id] = { on: 1, c: 0, f: [] };
+  if (p.id === "dev") world.s.bag.parcel = 1;
+  keepWorld(); snd.fx("join"); toast("It's written down in your bag.");
+}
+function bagPage() {
+  const s = world.s, on = Object.keys(JOBS).filter(id => job(id)?.on), c = S.lead, full = S.food >= 95 && S.joy >= 95, n = Object.values(s.jobs).filter(j => j.done).length;
+  const rows = Object.keys(ITEMS).filter(id => s.bag[id]).map(id => { const I = ITEMS[id]; return `<div class="thing">${icon(id)}<span><b>${I.n}${s.bag[id] > 1 ? " x" + s.bag[id] : ""}</b><span class="small dim">${I.d}</span></span>${I.job ? "" : `<button data-act="give2" data-i="${id}"${(id === "honeycake" ? S.boost >= 3 : full) ? " disabled" : ""} aria-label="Give ${esc(c.n)} a ${I.n.toLowerCase()}">Give</button>`}</div>`; }).join("");
+  return sheet("Your bag", `${S.boost ? `<p class="small">Honey cake: ${S.boost} more ${S.boost === 1 ? "battle" : "battles"} hitting harder.</p>` : ""}${rows || `<p>Nothing yet. There are berry bushes off the roads in every land.</p>`}${rows && full ? `<p class="small dim">${esc(c.n)} is too full for berries right now.</p>` : ""}
+  ${on.length ? `<h2>Jobs</h2>${on.map(id => `<div><b>${JOBS[id].t}</b> <span class="small dim">for ${nameOf(id)}, ${LANDS[world.maps[0].folk.find(p => p.id === id).at[0]]}</span><p class="small">${ready(id) ? `Done. Go back to ${nameOf(id)}.` : JOBS[id].hint + " " + howFar(id) + "."}</p></div>`).join("")}` : `<p class="small dim">${n === 12 ? "Everyone's sorted. For now." : "No jobs on. Look for people with a blue mark."}</p>`}
+  <button class="main" data-act="close">Close</button>`);
+}
+function ferry(to) {  // -1 the village, or a stone that's lit
+  const m = world.maps[0];
+  let at = [60, 53];
+  if (to >= 0) { const st = m.stones.find(q => q.land === to); let best = 99; for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const X = st.x + dx, Y = st.y + dy, k = Y * m.w + X, d = Math.abs(dx) + Math.abs(dy) + (dy < 0 ? 3 : 0); if (m.reach[k] && (m.t[k] === 1 || m.t[k] === 0) && !m.folk.some(f => f.x === X && f.y === Y) && d < best) { best = d; at = [X, Y]; } } }
+  snd.fx("gate"); wipe(() => world.jump(at[0], at[1]));
 }
 function wipe(then) {
   const el = document.createElement("div"); el.id = "wipe"; el.innerHTML = "<i></i>".repeat(8);
@@ -402,6 +477,8 @@ function fightWith(p) {
 function meetSomeone(a) {
   snd.fx("talk", a.f ? a.f.name.charCodeAt(0) + a.f.name.length : 3);
   world.want = null;
+  if (a.kind === "bush") { pickBush(a.q); return; }
+  if (a.kind === "chest") { openChest(a.q); return; }
   if (a.kind === "friend") { tab = "friends"; friend = a.f.friend; return; }
   if (a.kind === "sign") { say("A signpost", `This road goes to the ${LANDS[a.land]}.`); return; }
   if (a.kind === "fire") { say("The campfire", `${esc(S.lead.n)} stretches out and stares into it. Friends who are online gather here.`); return; }
@@ -416,8 +493,8 @@ function meetSomeone(a) {
   const p = a.f;
   if (p.say) { say(p.name, p.say([0, 1, 2, 3, 4, 5].filter(i => world.s.lit >> i & 1).length)); return; }
   if (p.keeper !== undefined && world.s.lit >> p.keeper & 1 && world.s.beat[p.id] === today()) { say(p.name, p.win); return; }
-  if (p.keeper === undefined && world.s.beat[p.id] === today()) { say(p.name, p.win + " Come by tomorrow and we'll go again."); return; }
-  say(p.name, p.keeper !== undefined && world.s.lit >> p.keeper & 1 ? "Back again? The stone's lit, but I could use the exercise." : p.hi, "Battle", "Not now", () => fightWith(p));
+  if (p.keeper === undefined) { chatWith(p); return; }
+  say(p.name, world.s.lit >> p.keeper & 1 ? "Back again? The stone's lit, but I could use the exercise." : p.hi, "Battle", "Not now", () => fightWith(p));
 }
 function afterDuel(won) {
   const p = duel; duel = null;
@@ -442,6 +519,7 @@ document.addEventListener("keyup", e => { if (KEY[e.key] && padOn === KEY[e.key]
 addEventListener("blur", () => pad(null));
 
 // ---- what buttons do ----
+const now = () => { const q = eng.state(); q.news.forEach(toast); return q; };  // (asking for the news takes it, so pass it on)
 const pickOne = (title, lead, go) => { picker = { title, lead, go }; };
 const LINKSAY = { 1: "Looking for that code", 4: "No such code. Check the letters, or ask for a new one.", 5: "That code has been used, or it's too old." };
 const val = id => $(id)?.value.trim() || "";
@@ -471,14 +549,18 @@ const acts = {
   feed() { if (x.feed()) snd.fx("eat"); else toast(`${S.lead.n} is full`); },
   play() { if (x.play()) { hop = performance.now(); snd.fx("play"); } else if (S.food < 5) toast(`${S.lead.n} is too hungry to play`); },
   look() { const a = world.facing(); if (a) meetSomeone(a); },
-  map() { talk = { name: "The Reach", say: world.s.far ? "You're somewhere that isn't on it." : "White is you, orange is the campfire. Lit stones are gold. Places you haven't been are dark.", map: true, no: "Close" }; },
+  map() { talk = { name: "The Reach", say: world.s.far ? "You're somewhere that isn't on it." : "White is you, orange is the campfire. Lit stones are gold. Places you haven't been are dark.", map: true, no: "Close" };
+    if (job("jonah")?.done && !world.s.far) { talk.say = "White is you, orange is the campfire, gold is a lit stone. Whistle for Jonah to go to:"; talk.more = [["The village", () => ferry(-1)], ...LANDS.map((n, i) => [n, () => ferry(i), 0, i]).filter(q => world.s.lit >> q[3] & 1)]; } },
+  talkmore(i) { const f = talk.more[+i][1]; talk = null; f(); },
+  bag() { ask = { bag: 1 }; }, run() { world.s.run = world.s.run ? 0 : 1; keepWorld(); }, dress(f) { world.s.fit = f || null; keepWorld(); },
+  give2(id) { const s = world.s, I = ITEMS[id]; if (!s.bag[id]) return; if (id === "honeycake") { x.treat(); toast("Next 3 battles out here, the hits land harder"); } else { const love = I.loves < 0 || I.loves === S.lead.el; if (!x.snack(12, love ? 15 : 6)) return; toast(love ? `${S.lead.n} loves it!` : `${S.lead.n} eats it up`); } snd.fx("eat"); if (!--s.bag[id]) delete s.bag[id]; keepWorld(); },
   talkyes() { const t = talk; talk = null; t.go(); }, talkno() { talk = null; },
-  keep(i) { x.keep(+i); snd.fx(+i ? "join" : "tap"); }, wear(i) { world.s.look = +i; keepWorld(); },
+  keep(i) { x.keep(+i); snd.fx(+i ? "join" : "tap"); if (+i && [1, 2].includes(now().fight?.joined)) tally("keep"); }, wear(i) { world.s.look = +i; keepWorld(); },
   wfight(i) { x.wild_fight(+i); }, wpick() { pickOne("Who goes?", true, i => x.wild_fight(i)); }, wleave() { x.wild_leave(); },
-  move(i) { snd.fx("tap"); x.move(+i); }, fclose() { const f = S.fight; x.fight_close(); if (f.npc && duel) afterDuel(!!f.won); else duel = null; },
+  move(i) { snd.fx("tap"); x.move(+i); }, fclose() { const f = S.fight; x.fight_close(); if (f.wild && !f.npc && f.won) tally("beat"); if (f.npc && duel) afterDuel(!!f.won); else duel = null; },
   critter(k) { const c = k === "lead" ? S.lead : k[0] === "t" ? S.team[+k.slice(1)] : eng.json("box_json")[+k.slice(1)]; ask = { k, c }; },
   close() { ask = null; }, sure() { ask.sure = true; },
-  lead(i) { x.lead(+i); ask = null; toast(`${eng.state().lead.n} is out with you now`); }, tobox(i) { if (S.box >= 60) toast("Your box is full"); x.to_box(+i); ask = null; }, toteam(i) { x.to_team(+i); ask = null; }, letgo(i) { x.let_go(+i); ask = null; },
+  lead(i) { x.lead(+i); ask = null; toast(`${now().lead.n} is out with you now`); }, tobox(i) { if (S.box >= 60) toast("Your box is full"); x.to_box(+i); ask = null; }, toteam(i) { x.to_team(+i); ask = null; }, letgo(i) { x.let_go(+i); ask = null; },
   friend(i) { friend = +i; note = ""; },
   battle() { pickOne("Who goes?", true, i => { if (!x.ask_battle(friend, i)) toast("Not right now"); }); },
   trade() { pickOne("Who would you give?", false, i => { ask = { give: i }; }); },
@@ -486,7 +568,7 @@ const acts = {
   unpick() { picker = null; }, offer(g) { const r = x.ask_trade(friend, ask.give, +g); ask = null; if (r === 2) toast("Another trade is still finishing"); if (r === 3) toast("Your team and box are full"); },
   own(i) { x.own_set(friend, +i); toast(+i ? "Now say the same over there: tap MY PHONE" : "Just a friend now"); }, ownnew(i) { x.own_set(S.askOwn, +i); },
   send() { if (!S.team.length) { toast("One has to stay with you. Catch another first."); return; } pickOne(`Who goes to your ${S.friends[friend].dev}?`, true, i => { if (x.send_own(friend, i) === 2) toast("Another trip is still finishing"); }); },
-  takeout(d) { x.answer(1, -1); const i = S.team.findIndex(c => c.d === +d); if (i >= 0) { x.lead(i); toast(`${eng.state().lead.n} is out with you now`); } },
+  takeout(d) { x.answer(1, -1); const i = S.team.findIndex(c => c.d === +d); if (i >= 0) { x.lead(i); toast(`${now().lead.n} is out with you now`); } },
   yes() { x.answer(1, -1); }, no() { x.answer(0, 0); }, give(i) { x.answer(1, +i); }, accept() { pickOne("Who goes?", true, i => x.answer(1, i)); },
   makecode() { x.code_make(0); }, newcode() { x.code_make(1); toast("New code made. The old one stops working."); },
   share() { navigator.share({ text: `Link with me on Critterlink! My code is ${S.code} (works once, today). App: ${location.href.split("#")[0]}` }).catch(() => {}); },
@@ -500,7 +582,7 @@ document.addEventListener("click", async e => {
   if (!b || b.disabled) return;
   held = false;
   touched = performance.now();
-  if (!["egg", "feed", "play", "look", "talkyes", "loud", "move", "keep", "unlock"].includes(b.dataset.act)) snd.fx("tap");
+  if (!["egg", "feed", "play", "look", "talkyes", "loud", "move", "keep", "unlock", "give2", "talkmore"].includes(b.dataset.act)) snd.fx("tap");
   await acts[b.dataset.act](b.dataset.i);
   render();
 });
