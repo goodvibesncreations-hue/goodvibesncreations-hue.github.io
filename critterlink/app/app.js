@@ -6,6 +6,7 @@ import { FURN, FORSALE, ROOMS, OWN, CAP, LOCKED, PALSAYS, NELLSAYS, PAGES } from
 import { ITEMS, BERRIES, OUTFITS, JOBS, CHEST } from "./jobs.js";
 import { Camps, GIFTS, cleanCamp } from "./camps.js";
 import { Games } from "./games.js";
+import { png } from "./png.js";
 import { CORVIN, TEAM, CHAPTERS, AFTER, PAGE7, FISH, BOOT } from "./story.js";
 
 const $ = id => document.getElementById(id), view = $("view"), over = $("over"), tabs = $("tabs");
@@ -15,10 +16,11 @@ const EL = ["ember", "moss", "spark", "tide", "void"], STAGE = ["", "Baby", "Tee
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+let newer = false;
 let eng, x, saves, line, backup, S = null, tab = "world", world = null, talk = null, duel = null, seg = "team", friend = -1, picker = null, ask = null, note = "", lockSay = "", restoring = false, installer = null;
 
 // ---- pictures for lists ----
-const pics = new Map(), small = document.createElement("canvas");
+const pics = new Map();
 function pic(skin, stage, solid = 0) {
   const k = skin + "," + stage + "," + solid;
   if (!pics.has(k)) {
@@ -26,9 +28,7 @@ function pic(skin, stage, solid = 0) {
     const d = new Uint8ClampedArray(eng.picture(x.draw(skin, stage, 0, 0, stage <= 1 ? 85 : stage === 2 ? 80 : 64, 0, 1, solid, -1)));
     let l = 191, r = 0, t = 191, b = 0;
     for (let i = 0; i < 192 * 192; i++) if (d[i * 4 + 3]) { const px = i % 192, py = i / 192 | 0; if (px < l) l = px; if (px > r) r = px; if (py < t) t = py; if (py > b) b = py; }
-    small.width = r - l + 1; small.height = b - t + 1;
-    small.getContext("2d").putImageData(new ImageData(d, 192, 192), -l, -t);
-    pics.set(k, small.toDataURL());
+    pics.set(k, png(d, 192, l, t, r - l + 1, b - t + 1));
   }
   return pics.get(k);
 }
@@ -148,7 +148,7 @@ function morePage() {
   <p class="small dim" style="margin-top:8px">${apple ? "Hear nothing? Turn off silent mode on your iPhone, then turn the volume up." : "Hear nothing? Turn up your phone's media volume."}</p>
   <h2>Record</h2><p>${S.wins} won and ${S.losses} lost against friends. ${S.tier[0] + S.tier.slice(1).toLowerCase()} rank, ${S.rank} points.</p>
   ${installer ? `<button class="main" data-act="install" style="margin-top:20px;width:100%">Add to Home Screen</button>` : ""}
-  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
+  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.27 (76e0)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
   <button class="quiet" data-act="restoreOn" style="padding-left:0">Bring back critters from a backup code</button></div>`;
 }
 
@@ -267,6 +267,7 @@ function nextToast() { const t = toasts.shift(), el = $("toast"); clearTimeout(t
 
 // ---- the landscape and who's standing in it ----
 const scene = $("scene"), stage = $("stage");
+const SOFT = { willReadFrequently: true };  // drawn by the processor, there and then, and not put off
 // iPhones may copy a canvas later than they're asked to: with one canvas for everybody, the second critter's picture
 // was already in it by the time the first one was copied. So they take turns with four, and nobody's is reused within a frame.
 const actors = [0, 1, 2, 3].map(() => { const c = document.createElement("canvas"); c.width = c.height = 192; return c; }); let turn4 = 0;
@@ -288,12 +289,12 @@ function layout() {
 const fx = { turn: -1, acts: null, i: 0, from: 0, hp: null, say: "" };
 function put1(p, cx, bottom) {  // the creature the core just drew, standing here (in stage pixels)
   const actor = actors[turn4 = (turn4 + 1) % 4];
-  actor.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(eng.picture(p)), 192, 192), 0, 0);
-  stage.getContext("2d").drawImage(actor, Math.round(cx - 96), Math.round(bottom - 176));
+  actor.getContext("2d", SOFT).putImageData(new ImageData(new Uint8ClampedArray(eng.picture(p)), 192, 192), 0, 0);
+  stage.getContext("2d", SOFT).drawImage(actor, Math.round(cx - 96), Math.round(bottom - 176));
 }
 const ACT = 1250;
 function fightDraw(t, by) {
-  const f = S.fight, g = stage.getContext("2d");
+  const f = S.fight, g = stage.getContext("2d", SOFT);
   if (f.turn !== fx.turn) { fx.turn = f.turn; if (f.step === 2) { fx.acts = f.acts; fx.i = 0; fx.from = t; } else fx.acts = null; }
   let a = null, dt = 0, end = false;
   if (fx.acts) {
@@ -355,7 +356,7 @@ function frame(t) {
     at.key = key; at.stars = p.stars;
     document.documentElement.style.setProperty("--soil", p.soil);
   }
-  const g = stage.getContext("2d"), W = stage.width, by = at.ground / 2 + 14;
+  const g = stage.getContext("2d", SOFT), W = stage.width, by = at.ground / 2 + 14;
   g.clearRect(0, 0, W, stage.height);
   if (!calm.matches) at.stars.forEach(([sx, sy], i) => { if (Math.floor(t / 700 + i * 1.7) % 5 === 0) { g.fillStyle = "#fff"; g.fillRect(sx * 2 - 2, sy * 2, 6, 2); g.fillRect(sx * 2, sy * 2 - 2, 2, 6); } });
   if (S.event === 1 && !calm.matches) for (let i = 0; i < 2; i++) { const u = (t / 1600 + i * .5) % 1, k = Math.floor(t / 1600 + i * .5); if (u < .4) { const sx = (k * 73 + i * 40) % W + 40 - u * 160, sy = 10 + (k * 31) % 50 + u * 110; for (let j = 0; j < 8; j++) { g.fillStyle = `rgba(255,236,170,${.9 - j * .11})`; g.fillRect(Math.round(sx + j * 3), Math.round(sy - j * 2), 2, 2); } } }
@@ -380,7 +381,7 @@ if (location.hostname === "localhost") window.test = { get world() { return worl
 const walkPic = document.createElement("canvas"); walkPic.width = walkPic.height = 192;
 function walker(g, cx, bottom, moving) {  // the one that's out with you, a step behind
   const c = S.lead, t = performance.now(), hop2 = moving && !calm.matches ? Math.abs(Math.sin(t / 95)) * 5 : 0;
-  walkPic.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(eng.picture(x.draw(c.skin, c.st, 0, calm.matches || moving ? 0 : t, 64, 0, 1, 0, -1))), 192, 192), 0, 0);
+  walkPic.getContext("2d", SOFT).putImageData(new ImageData(new Uint8ClampedArray(eng.picture(x.draw(c.skin, c.st, 0, calm.matches || moving ? 0 : t, 64, 0, 1, 0, -1))), 192, 192), 0, 0);
   g.drawImage(walkPic, 64, 92, 64, 84, Math.round(cx - 32), Math.round(bottom - 84 - hop2), 64, 84);
 }
 const seenPics = new Map();
@@ -867,6 +868,7 @@ function beat() {
   line.turn(eng.now());
   render();
   if (camps && world && !document.hidden) { camps.turn(eng.now(), S.friends, world.s.camp); visitors(); }
+  if (newer && !talk && !ask && !picker && !S.fight && !S.with && !S.wild && !S.link && !(games && games.on) && !(world && world.fish) && !S.egg) { newer = false; talk = { name: "There's a new version", say: "It's ready to go. Your critters stay just as they are.", no: "Later", more: [["Open it now", () => { x.tick(); if (world) keepWorld(); location.reload(); }, 1]] }; render(); }
   if (S.link === 4 || S.link === 5) { note = LINKSAY[S.link]; toast(note); }
   if (!S.link && note === LINKSAY[1]) note = "";
   if (line.state === "locked" && line.ticket) { line.ticket = ""; line.state = "idle"; saves.s.removeItem("cl.ticket"); lockSay = "Please unlock the app again."; }
@@ -895,7 +897,11 @@ async function main() {
   navigator.storage?.persist?.();
 }
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); installer = e; });
-if ("serviceWorker" in navigator && !debug.get("nosw")) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && !debug.get("nosw")) {
+  let had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register("sw.js").then(r => { let at = Date.now(); document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - at > 1800000) { at = Date.now(); r.update().catch(() => {}); } }); }).catch(() => {});
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (had) newer = true; had = true; });  // a new version is in: offer it when there's a quiet moment
+}
 const stuck = (t, m) => { view.className = ""; view.innerHTML = `<div class="page" style="bottom:0"><h1>${t}</h1><p>${m}</p></div>`; };
 // One copy at a time: two would each think they have your critters.
 const go = () => main().catch(e => { console.error(e); stuck("Critterlink couldn't start", "Close it and open it again. If your browser is in private mode, use a normal window, because the game has to save."); });
