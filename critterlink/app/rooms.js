@@ -21,6 +21,7 @@ export const FURN = {
   bowl: { n: "Snack bowl", c: 10, w: 1, d: 1, h: 11, flat: 1, draw: p => { p(2, 4, 12, 6, "#3f8fc4"); p(1, 3, 14, 3, "#6cb6ff"); p(3, 2, 10, 3, "#a8703f"); p(5, 1, 3, 2, "#c98a55"); p(9, 1, 2, 2, "#c98a55"); } },
   bench: { n: "Bench", c: 30, w: 2, d: 1, h: 20, draw: p => { p(1, 2, 30, 4, light); p(1, 2, 30, 1, pale); p(1, 8, 30, 4, light); p(1, 8, 30, 1, pale); p(3, 0, 2, 20, wood); p(27, 0, 2, 20, wood); } },
   // (not for sale)
+  mailbox: { n: "Mailbox", w: 1, d: 1, h: 26, draw: p => { p(7, 12, 3, 14, wood); p(2, 3, 13, 10, "#d9553f"); p(3, 2, 11, 1, "#d9553f"); p(2, 3, 13, 2, "#ff8a5c"); p(4, 7, 6, 3, "#7a2f2a"); p(4, 7, 6, 1, "#5f1f1a"); p(14, 0, 1, 6, "#8d91b8"); p(12, 0, 3, 3, "#facc48"); } },
   counter: { n: "Counter", w: 4, d: 1, h: 22, draw: p => { p(0, 4, 64, 18, wood); p(0, 2, 64, 5, pale); p(0, 7, 64, 1, deep); for (let x = 4; x < 62; x += 12) p(x, 10, 8, 9, light); p(48, 0, 9, 5, "#d9553f"); p(6, 0, 7, 3, "#ffd45c"); } },
   crates: { n: "Crates", w: 1, d: 1, h: 26, draw: p => { for (const y of [0, 13]) { p(1, y + 1, 14, 12, light); p(1, y + 1, 14, 2, pale); p(1, y + 11, 14, 2, deep); p(3, y + 5, 10, 1, wood); p(3, y + 8, 10, 1, wood); } } },
   stove: { n: "Stove", w: 2, d: 1, h: 30, glow: 1, draw: p => { p(1, 8, 30, 22, "#54587a"); p(1, 8, 30, 3, "#8d91b8"); p(5, 16, 12, 9, ink); p(7, 19, 8, 5, "#ff9a3c"); p(9, 20, 4, 3, "#ffe08a"); p(21, 15, 6, 2, "#8d91b8"); p(7, 1, 10, 7, "#d9553f"); p(5, 3, 2, 2, "#d9553f"); p(17, 3, 3, 1, "#d9553f"); p(10, 0, 4, 1, "#facc48"); } },
@@ -31,7 +32,8 @@ const look = (skin, hair, coat, legs, style) => [skin, hair, coat, legs, style];
 export const ROOMS = {
   home: { t: "Your place", w: 12, side: 1, wall: "#6a7fb8", trim: "#4d5f94", floor: ["#b98a5c", "#a87a4f"], furn: [], folk: [], exits: [[5, 10, "out"], [6, 10, "out"], [0, 6, "den", 10, 6, "left"], [11, 6, "yard", 1, 6, "right"]] },
   den: { t: "The critter room", w: 12, side: 1, wall: "#7fa86a", trim: "#5a8050", floor: ["#c9a06e", "#ba9160"], furn: [["mat", 2, 3], ["mat", 5, 2], ["mat", 8, 3], ["bowl", 3, 8], ["ball", 7, 7]], folk: [], exits: [[11, 6, "home", 1, 6, "right"]] },
-  yard: { t: "The yard", w: 13, h: 14, side: 1, out: 1, furn: [], folk: [], exits: [[0, 6, "home", 10, 6, "left"]] },
+  yard: { t: "The yard", w: 13, h: 14, side: 1, out: 1, furn: [["mailbox", 1, 4]], folk: [], exits: [[0, 6, "home", 10, 6, "left"]] },
+  camp: { t: "A camp", w: 13, h: 14, side: 1, out: 1, furn: [["mailbox", 1, 4]], folk: [], exits: [[0, 6, "out"]] },  // a friend's yard, as they left it
   shop: { t: "The shop", wall: "#4f9a86", trim: "#33706a", floor: ["#c49a6a", "#b48a5c"], furn: [["shelf", 0, 2], ["shelf", 8, 2], ["counter", 3, 4], ["crates", 0, 5], ["crates", 9, 6], ["plant", 9, 9], ["lamp", 0, 9]],
     folk: [{ id: "nadia", name: "Nadia", x: 5, y: 3, d: "down", look: look("#c48a62", "#1f1a24", "#d9553f", "#33304f", 1) }] },
   nell: { t: "Nell's kitchen", wall: "#c98a72", trim: "#9f5e50", floor: ["#a8866a", "#98785e"], furn: [["stove", 1, 2], ["shelf", 6, 2], ["rug", 3, 6], ["table", 6, 5], ["stool", 8, 5], ["plant", 0, 9], ["mat", 1, 6]],

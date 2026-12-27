@@ -282,7 +282,7 @@ const wrong = (env, id, now) => env.DB.batch([id, "*"].map(k => env.DB.prepare(
   "INSERT INTO appbad (id, n, at) VALUES (?1, 1, ?2) ON CONFLICT(id) DO UPDATE SET n = CASE WHEN ?2 - at < 3600000 THEN n + 1 ELSE 1 END, at = CASE WHEN ?2 - at < 3600000 THEN at ELSE ?2 END").bind(k, now)));
 async function app(env, req, now, what) {
   const all = await req.text();
-  if (all.length > (what === "save" ? 60000 : 8100)) return text("ERR too long", 413);
+  if (all.length > (what === "save" || what === "camp" ? 60000 : 8100)) return text("ERR too long", 413);
   if (what === "unlock" || what === "restore") {
     let q = null;
     try { q = JSON.parse(all); } catch (e) {}
@@ -304,11 +304,48 @@ async function app(env, req, now, what) {
   if (what === "net") return netTurn(env, body, now);
   let q = null;
   try { q = JSON.parse(body); } catch (e) {}
+  if (what === "camp") return camp(env, q, now);
   if (!q || typeof q.proof !== "string" || !/^[0-9a-f]{64}$/.test(q.proof) || typeof q.data !== "string" || !/^[A-Za-z0-9+/=]{16,55000}$/.test(q.data)) return text("ERR bad", 400);
   await setupApp(env);
   const lock = hex(await crypto.subtle.digest("SHA-256", enc.encode("save|" + q.proof)));
   await env.DB.prepare("INSERT INTO saves (id, lock, at, data) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(id) DO UPDATE SET lock = ?2, at = ?3, data = ?4").bind(id, lock, now, q.data).run();
   return text("OK");
+}
+
+// ---- friends' camps ----
+// A camp is a page for one friend, in a box with a name only the two of you can work out,
+// sealed by the app: this server can't read it. Gifts wait in a box the same way.
+//   w: camps to leave [box, data], data "" takes one away.   r: one camp to read.
+//   g: gifts to leave [box, data].   m: gift boxes to look in, a: taken in up to this number.
+const CAMP = { most: 12, days: 90 };
+async function setupCamp(env) {
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS camps (box TEXT PRIMARY KEY, at INTEGER, data TEXT) WITHOUT ROWID"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS gifts (n INTEGER PRIMARY KEY AUTOINCREMENT, box TEXT, at INTEGER, data TEXT)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS giftbox ON gifts (box)")]);
+}
+const sealed = (l, most, long, none) => l === undefined ? [] : Array.isArray(l) && l.length <= most && l.every(x => Array.isArray(x) && x.length === 2 && isBox(x[0]) && typeof x[1] === "string" && x[1].length <= long && (/^[A-Za-z0-9+/=]{16,}$/.test(x[1]) || (none && x[1] === ""))) ? l : null;
+async function camp(env, q, now) {
+  const w = q && sealed(q.w, 24, 2200, true), g = q && sealed(q.g, 6, 400), m = q && (q.m || []), a = q && (q.a || []), r = q && q.r;
+  if (!w || !g || !Array.isArray(m) || m.length > 24 || !m.every(isBox) || !Array.isArray(a) || !a.every(x => whole(x, 0, 4294967295)) || (r !== undefined && !isBox(r))) return text("ERR bad", 400);
+  const db = env.DB, todo = [];
+  m.forEach((box, i) => { if (a[i]) todo.push(db.prepare("DELETE FROM gifts WHERE box = ? AND n <= ?").bind(box, a[i])); });
+  for (const [box, data] of w) todo.push(data ? db.prepare("INSERT INTO camps (box, at, data) VALUES (?1, ?2, ?3) ON CONFLICT(box) DO UPDATE SET at = ?2, data = ?3").bind(box, now, data) : db.prepare("DELETE FROM camps WHERE box = ?").bind(box));
+  const first = todo.length;
+  for (const [box, data] of g) todo.push(db.prepare("INSERT INTO gifts (box, at, data) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM gifts WHERE box = ?1) < " + CAMP.most).bind(box, now, data));
+  const read = todo.length;
+  if (r) todo.push(db.prepare("SELECT at, data FROM camps WHERE box = ?").bind(r));
+  if (m.length) todo.push(db.prepare("SELECT n, box, at, data FROM gifts WHERE box IN (" + m.map(() => "?").join(",") + ") ORDER BY n LIMIT 30").bind(...m));
+  if (!todo.length) return text("OK\nE\n");
+  let res;
+  try { res = await db.batch(todo); }
+  catch (e) { if (!/no such table/.test(String(e))) throw e; await setupCamp(env); res = await db.batch(todo); }
+  let out = "OK\n";
+  if (g.length) out += "G " + res.slice(first, read).map(x => x.meta.changes ? 1 : 0).join("") + "\n";
+  if (r) for (const x of res[read].results) out += "C " + Math.max(0, Math.floor((now - x.at) / 1000)) + " " + x.data + "\n";
+  if (m.length) for (const x of res[read + (r ? 1 : 0)].results) out += "M " + m.indexOf(x.box) + " " + x.n + " " + Math.max(0, Math.floor((now - x.at) / 1000)) + " " + x.data + "\n";
+  if (Math.random() < 0.01) try { await db.batch(["camps", "gifts"].map(t => db.prepare("DELETE FROM " + t + " WHERE at < ?").bind(now - CAMP.days * 86400000))); } catch (e) {}
+  return text(out + "E\n");
 }
 
 export default {
@@ -318,7 +355,7 @@ export default {
       if (req.method === "OPTIONS") return text("");
       if (req.method === "POST" && url.pathname === "/score") return await score(env, req, now);
       if (req.method === "POST" && url.pathname === "/net") return await net(env, req, now);
-      if (req.method === "POST" && /^\/app\/(unlock|restore|net|save)$/.test(url.pathname)) return await app(env, req, now, url.pathname.slice(5));
+      if (req.method === "POST" && /^\/app\/(unlock|restore|net|save|camp)$/.test(url.pathname)) return await app(env, req, now, url.pathname.slice(5));
       if (req.method === "POST" && url.pathname === "/hide") return await hide(env, req, now);
       if (req.method === "POST" && url.pathname === "/request") return await request(env, req, now);
       if (req.method === "POST" && url.pathname === "/people") return await people(env, req, now);

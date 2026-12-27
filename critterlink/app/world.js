@@ -282,10 +282,13 @@ export function person(look, d, f) {
 export class World {
   constructor(canvas, hooks, saved) {
     this.c = canvas; this.g = canvas.getContext("2d"); this.k = hooks;
-    this.s = { x: 60, y: 53, d: "down", far: 0, lit: 0, beat: {}, seen: [], look: 0, bag: {}, got: {}, jobs: {}, fits: [], fit: null, run: 0, in: null, back: null, coins: 0, home: null, rod: 0, log: {}, cv: 0, cvi: 0, ...(saved || {}) };
+    this.s = { x: 60, y: 53, d: "down", far: 0, lit: 0, beat: {}, seen: [], look: 0, bag: {}, got: {}, jobs: {}, fits: [], fit: null, run: 0, in: null, back: null, coins: 0, home: null, rod: 0, log: {}, camp: null, cv: 0, cvi: 0, ...(saved || {}) };
     this.maps = [makeMap(), makeFar()]; this.room = null; this.pals = [];
     const H = this.s.home ??= { own: { bed: 1, table: 1 }, put: [["bed", 2, 2], ["table", 7, 5]], tune: null };
     if (!H.den) { if (saved?.home) { H.put = H.put.map(([k, x, y]) => [k, x + 1, y]); if (this.s.in === "home") { this.s.in = null; [this.s.x, this.s.y] = this.s.back || [60, 53]; } } H.den = []; H.yard = []; H.live = {}; }  // (the house got wider in the second version)
+    this.s.camp = { sign: "", book: [], drop: [], out: [], ids: [], gave: {}, ...(this.s.camp || {}) };
+    if (this.s.in === "camp") { this.s.in = null; [this.s.x, this.s.y] = this.s.back || [60, 53]; }  // (home from visiting)
+    for (const id of ["den", "yard"]) H[id] = makeRoom(id, H[id]).furn.slice(ROOMS[id].furn.length);
     H.put = makeRoom("home", H.put).furn;  // whatever's in the way of a new door goes back in the pile
     if (this.s.in && ROOMS[this.s.in]) this.furnish(); else this.s.in = null;
     this.want = null; this.moving = 0; this.from = [this.s.x, this.s.y]; this.foot = 0; this.cool = 4; this.steps = 0; this.rustle = []; this.friends = []; this.tail = null; this.zone = -1; this.stop = 0;
@@ -293,10 +296,10 @@ export class World {
     this.settle();
   }
   // indoors: the room, and whoever lives there
-  furnish() { this.room = makeRoom(this.s.in, OWN.includes(this.s.in) ? this.s.home[this.s.in === "home" ? "put" : this.s.in] : []); }
+  furnish() { this.room = makeRoom(this.s.in, OWN.includes(this.s.in) ? this.s.home[this.s.in === "home" ? "put" : this.s.in] : this.s.in === "camp" ? this.camp.yard : []); }
   callPals() {
     const m = this.room;
-    this.pals = this.s.in && m.own ? this.k.pals(this.s.in) : [];
+    this.pals = this.s.in === "camp" ? this.camp.pals.map(p => ({ ...p })) : this.s.in && m.own ? this.k.pals(this.s.in) : [];
     this.pals.forEach((p, i) => { p.x = -9; for (let n = 0; n < 80; n++) { const x = 1 + Math.floor(Math.random() * (m.w - 2)), y = 2 + Math.floor(Math.random() * (m.h - 3)); if (this.open(x, y) && !this.byDoor(x, y) && !(x === this.s.x && y === this.s.y) && !this.pals.some((q, j) => j < i && q.x === x && q.y === y)) { p.x = p.fx = x; p.y = p.fy = y; p.on = 0; p.next = Math.random() * 3000; return; } } });
     this.pals = this.pals.filter(p => p.x >= 0);
   }
@@ -335,7 +338,7 @@ export class World {
       const at = q => x >= q[1] && y >= q[2] && x < q[1] + FURN[q[0]].w && y < q[2] + FURN[q[0]].d, q = m.furn.find(q => !FURN[q[0]].flat && at(q)) || m.furn.find(at);
       if (q && q[0] === "counter") return { kind: "folk", f: m.folk[0] };
       if (q) return { kind: "furn", q };
-      if (m.out && this.tile(x, y) === WATER && this.k.rod()) return { kind: "water", x, y, land: 9 };
+      if (m.out && m.own && this.tile(x, y) === WATER && this.k.rod()) return { kind: "water", x, y, land: 9 };
       return m.own && x >= 0 && y >= 0 && x < m.w && y < m.h - 1 && [NONE, BLOOM].includes(m.t[y * m.w + x]) && this.k.spare() ? { kind: "floor", x, y } : null;
     }
     if (dy < 0) { const b = m.builds.find(b => y === b.y + b.h - 1 && (x === b.x + 1 || x === b.x + 2)); if (b) return { kind: "door", b, id: DOORS[b.kind] }; }
