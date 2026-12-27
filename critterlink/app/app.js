@@ -36,7 +36,9 @@ function pic(skin, stage, solid = 0) {
 }
 const img = (c, solid) => `<img class="pic" alt="" src="${pic(c.skin, c.st, solid)}">`;
 const kind = c => `Level ${c.lv} <span class="${EL[c.el]}">${EL[c.el]}</span>${c.sh ? ", shiny" : ""}`;
-const item = (c, act, i, more = "") => `<button class="item" data-act="${act}" data-i="${i}">${img(c)}<span class="grow"><b>${esc(c.n)}</b>${kind(c)}${more}</span></button>`;
+// Every kind has its name, and each one its own nickname: the one it came with, or yours for it.
+const nick = c => (world && world.s.nick[c.d]) || c.nick || "", called = c => nick(c) ? `<span class="twin">“${esc(nick(c))}”</span>` : "";
+const item = (c, act, i, more = "") => `<button class="item" data-act="${act}" data-i="${i}">${img(c)}<span class="grow"><b>${esc(c.n)}</b>${kind(c)}${more}${called(c)}</span></button>`;
 
 // ---- pages ----
 const meter = (t, v, c) => `<div class="meter"><span>${t}</span><div class="bar" style="--c:var(--${c})" role="meter" aria-label="${t}" aria-valuenow="${Math.round(v)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.max(0, Math.min(100, Math.round(v)))}%"></i></div></div>`;
@@ -68,14 +70,14 @@ function wildPage() {
   {
     const m = w.match > 0 ? "You're strong against it." : w.match < 0 ? "It's strong against you." : "An even match.";
     return `<div class="head"><div class="side"><h2>${esc(c.n)}</h2><p>Level ${c.lv}</p></div><div class="side right"><h2>${esc(w.c.n)}</h2><p>Level ${w.c.lv}</p></div></div>
-    <div class="soil low"><p class="tell">A wild ${w.c.sh ? "shiny " : ""}${w.c.space ? esc(w.c.space) : `<span class="${EL[w.c.el]}">${EL[w.c.el]}</span> critter`} was in the brush${w.new ? ". New to you!" : w.own ? `, the same kind as your ${esc(w.own)}.` : "."}<span class="small dim" style="font-weight:400">${m} Win, and you can ask it along.</span></p>
+    <div class="soil low"><p class="tell">A wild ${w.c.sh ? "shiny " : ""}${esc(w.c.n)} (<span class="${EL[w.c.el]}">${EL[w.c.el]}</span>) was in the brush.${w.new ? " New to you!" : w.own ? " You have one already." : ""}<span class="small dim" style="font-weight:400">${m} Win, and you can ask it along.</span></p>
     <div class="row"><button data-act="wleave">Let it be</button>${S.team.length ? `<button data-act="wpick">Choose who</button>` : ""}<button class="main" data-act="wfight" data-i="-1">Battle</button></div></div>`;
   }
 }
 function homePage() {
   const c = S.lead;
   const mood = x.eating() ? "Munching" : S.food < 20 ? "Hungry" : S.joy < 20 ? "Bored" : S.mood > 0 ? "Happy" : S.night ? "Sleepy" : "Content";
-  return `<div class="head"><div><h1>${esc(c.n)}</h1><p>${kind(c)}</p><p>${mood}</p></div></div>
+  return `<div class="head"><div><h1>${esc(c.n)}</h1><p>${kind(c)}</p><p>“${esc(nick(c))}”</p><p>${mood}</p></div></div>
   <div class="soil"><div class="meters">${meter("Food", S.food, "green")}${meter("Joy", S.joy, "pink")}${meter("Level", 100 * S.xp / S.next, "gold")}</div>
   ${S.event ? `<p class="small">${EVENT[S.event]}</p>` : ""}
   <div class="row"><button data-act="feed"${S.food >= 100 ? " disabled" : ""}>Feed</button><button data-act="play">Play</button><button data-act="games">Games</button></div></div>`;
@@ -101,13 +103,11 @@ function worldPage() {
   return `<div class="head"><div><h2>${world.s.in ? ROOMS[world.s.in].t : S.place ? S.place.name : ""}</h2><p>${SKY[world.weather(landNow())] || ""}</p></div><div class="right"><p>${world.s.far ? "" : n === 6 ? "All six stones lit" : n + " of 6 stones lit"}</p><p>${coins(world.s.coins)}</p></div></div>`;
 }
 let dexSeen = "", dexHtml = "";
-// Two of a kind look alike, and only their names tell them apart: say so, or it looks like a mistake.
-const twin = (c, before) => { const t = before.find(q => q.skin === c.skin); return t ? `<span class="twin">Same kind as ${esc(t.n)}</span>` : ""; };
 function crittersPage() {
   const n = S.team.length;
   let b = "";
-  if (seg === "team") { const l = [S.lead, ...S.team]; b = l.map((c, i) => item(c, "critter", i ? "t" + (i - 1) : "lead", (i ? "" : " (out with you)") + twin(c, l.slice(0, i)))).join("") + `<p class="dim small" style="margin-top:12px">${n < 5 ? "Critters live in the tall brush. Beat one and you can ask it along." : "Your team is full. New ones go to the box."}</p>`; }
-  if (seg === "box") { const l = eng.json("box_json"); b = l.map((c, i) => item(c, "critter", "b" + i, twin(c, [S.lead, ...S.team, ...l.slice(0, i)]))).join("") || `<p style="padding:20px 0">Your box is empty. It fills up when your team is full, or when you put someone in it.</p>`; }
+  if (seg === "team") { const l = [S.lead, ...S.team]; b = l.map((c, i) => item(c, "critter", i ? "t" + (i - 1) : "lead", i ? "" : " (out with you)")).join("") + `<p class="dim small" style="margin-top:12px">${n < 5 ? "Critters live in the tall brush. Beat one and you can ask it along." : "Your team is full. New ones go to the box."}</p>`; }
+  if (seg === "box") { const l = eng.json("box_json"); b = l.map((c, i) => item(c, "critter", "b" + i)).join("") || `<p style="padding:20px 0">Your box is empty. It fills up when your team is full, or when you put someone in it.</p>`; }
   if (seg === "dex") {
     const k = S.caught + "," + S.seen;
     if (k !== dexSeen) { dexSeen = k; dexHtml = eng.json("dex_json").map((e, i) => e ? `<div><img class="pic" alt="" src="${pic(i, 3, e.got ? 0 : 1)}"><br>${esc(e.n)}</div>` : `<div><span class="none">?</span></div>`).join(""); }
@@ -156,7 +156,7 @@ function morePage() {
   <h2>Notifications</h2>${bellSwitch()}
   <h2>Record</h2><p>${S.wins} won and ${S.losses} lost against friends. ${S.tier[0] + S.tier.slice(1).toLowerCase()} rank, ${S.rank} points.</p>
   ${installer ? `<button class="main" data-act="install" style="margin-top:20px;width:100%">Add to Home Screen</button>` : ""}
-  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.27 (0ab1)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
+  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.27 (97a2)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
   <button class="quiet" data-act="restoreOn" style="padding-left:0">Bring back critters from a backup code</button></div>`;
 }
 
@@ -189,12 +189,13 @@ function overlay() {
   if (ask && ask.place) return placePage();
   if (talk) return sheet(talk.name, `${talk.pic ? `<div class="swap"><div>${talk.pic}</div></div>` : ""}<p class="said">${talk.say}</p>${talk.got ? gotRow(talk.got) : ""}${talk.map ? `<canvas class="chart" id="chart" role="img" aria-label="Map of the Reach"></canvas>` : ""}${(talk.map || talk.two) && talk.more ? `<div class="two">` : ""}${(talk.more || []).map(([t, , main], i) => `<button${main ? ` class="main"` : ""} data-act="talkmore" data-i="${i}">${t}</button>`).join("")}${(talk.map || talk.two) && talk.more ? "</div>" : ""}${talk.yes ? `<button class="main" data-act="talkyes">${talk.yes}</button><button data-act="talkno">${talk.no}</button>` : `<button class="${talk.more?.length ? "quiet" : "main"}" data-act="talkno">${talk.no}</button>`}`);
   if (ask && ask.give !== undefined) { const c = S.team[ask.give]; return sheet(`Offer ${esc(c.n)}`, `<div class="swap"><div>${img(c)}<br>${kind(c)}</div></div><button class="main" data-act="offer" data-i="0">Trade for one of theirs</button><button data-act="offer" data-i="1">Give as a gift</button><button class="quiet" data-act="close">Back</button>`); }
+  if (ask && ask.c && ask.nick) return sheet("A nickname", `<div class="swap"><div>${img(ask.c)}<br>${esc(ask.c.n)}</div></div><div><label for="nickIn">What do you call this one?</label><input id="nickIn" maxlength="14" autocomplete="off" autocapitalize="words" value="${esc(nick(ask.c))}" style="width:100%"></div><button class="main" data-act="nickset">Save</button><button class="quiet" data-act="nickback">Never mind</button>`);
   if (ask && ask.c) {
     const c = ask.c, k = ask.k, i = +k.slice(1), max = Math.max(c.hp || 0, c.atk || 0, c.def || 0, c.spd || 0, 60);
     let b = "";
     if (k[0] === "t") b = `<button class="main" data-act="lead" data-i="${i}">Take out with you</button><button data-act="tobox" data-i="${i}">Put in the box</button>`;
     if (k[0] === "b") b = `<div><p>Lives in ${lives(c.d) ? WHERE[lives(c.d)].toLowerCase() : "the box: your rooms are full"}</p><div class="row" style="margin-top:8px">${[["home", "House"], ["den", "Critter room"], ["yard", "Yard"]].map(([id, t]) => `<button data-act="livein" data-i="${id}" aria-pressed="${lives(c.d) === id}"${lives(c.d) === id ? " disabled" : ""}>${t}</button>`).join("")}</div></div>` + `<button class="main" data-act="toteam" data-i="${i}"${S.team.length >= 5 ? " disabled" : ""}>${S.team.length >= 5 ? "Your team is full" : "Bring to the team"}</button>${ask.sure ? `<button data-act="letgo" data-i="${i}">Yes, let ${esc(c.n)} go for good</button>` : `<button class="quiet" data-act="sure">Let it go</button>`}`;
-    return sheet(esc(c.n), `<div class="swap"><div>${img(c)}<br>${STAGE[c.st] || "Adult"}, ${kind(c).toLowerCase()}${c.space ? "<br>" + esc(c.space) : ""}</div></div>${c.hp ? `<div class="meters">${meter("Health", 100 * c.hp / max, "green")}${meter("Attack", 100 * c.atk / max, "ember")}${meter("Guard", 100 * c.def / max, "tide")}${meter("Speed", 100 * c.spd / max, "gold")}</div>` : ""}${b}<button class="quiet" data-act="close">Close</button>`);
+    return sheet(esc(c.n), `<div class="swap"><div>${img(c)}<br>${STAGE[c.st] || "Adult"}, ${kind(c).toLowerCase()}<br>“${esc(nick(c))}” <button class="quiet" data-act="renick" style="padding:0 6px;min-height:36px">Change</button></div></div>${c.hp ? `<div class="meters">${meter("Health", 100 * c.hp / max, "green")}${meter("Attack", 100 * c.atk / max, "ember")}${meter("Guard", 100 * c.def / max, "tide")}${meter("Speed", 100 * c.spd / max, "gold")}</div>` : ""}${b}<button class="quiet" data-act="close">Close</button>`);
   }
   return "";
 }
@@ -333,7 +334,7 @@ function raidDraw(t, by) {
     if (cue !== rx.cue) {
       rx.cue = cue;
       if (a) {
-        const c = a.by === n ? v.boss : v.party[a.by], who = a.by === n ? esc(v.boss.n) : a.by === raids.me ? esc(c.n) : `${esc(raids.r.run.p[a.by][1])}'s ${esc(c.n)}`, at1 = a.to >= 0 && a.to < n ? (a.to === raids.me ? " at you" : ` at ${esc(raids.r.run.p[a.to][1])}`) : "";
+        const c = a.by === n ? v.boss : v.party[a.by], who = a.by === n ? (v.party.some(q => q.n === v.boss.n) ? "The boss" : esc(v.boss.n)) : a.by === raids.me ? esc(c.n) : `${esc(raids.r.run.p[a.by][1])}'s ${esc(c.n)}`, at1 = a.to >= 0 && a.to < n ? (a.to === raids.me ? " at you" : ` at ${esc(raids.r.run.p[a.to][1])}`) : "";
         if (!landed) { snd.fx(a.m === 2 ? "guard" : a.m === 3 ? "special" : "attack", c.el); rx.say = a.m === 4 ? `${who} stomps on everyone!` : a.m === 2 ? `${who} guards.` : `${who} ${a.m === 3 ? "goes all out" : "strikes"}${at1}.`; }
         else if (a.m !== 2) { snd.fx(a.f & 1 ? "miss" : a.f & 16 ? "guard" : a.m >= 3 || a.f & 4 ? "strong" : a.f & 8 ? "weak" : "hit"); rx.say += a.f & 1 ? " It missed!" : ` ${a.dmg} damage${a.f & 2 ? ", a perfect hit" : ""}${a.f & 4 ? ", super strong" : a.f & 8 ? ", not very strong" : ""}${a.f & 16 ? ", blocked" : ""}.`; }
       } else if (end && v.over) snd.fx("faint");
@@ -452,7 +453,7 @@ function fightDraw(t, by) {
     fx.hp = landed ? a.hp : before || startHp;
     if (a) {
       const who = a.by ? f.them : f.me, d = a.f & 1 ? " It missed!" : ` ${a.dmg}${a.f & 2 ? ", a perfect hit" : ""}${a.f & 4 ? ", super strong" : a.f & 8 ? ", not very strong" : ""}${a.f & 16 ? ", blocked" : ""}.`;
-      fx.say = esc(who.n) + " " + MOVE[a.m] + "." + (landed ? d : "");
+      fx.say = (f.me.n !== f.them.n ? "" : a.by ? "The other " : "Your ") + esc(who.n) + " " + MOVE[a.m] + "." + (landed ? d : "");
     } else fx.say = fx.acts.length ? fx.say : "You both guard.";
   } else { fx.hp = null; startHp = f.hp; }
   const lost = f.over || f.step === 3 ? (f.hp[0] <= 0 ? 0 : f.hp[1] <= 0 ? 1 : -1) : -1;
@@ -585,7 +586,7 @@ const rooms3 = c => { const now1 = lives(c.d); return OWN.filter(id => id !== no
 function meetPal(p) {
   p.joy = performance.now() + 1400; p.next = p.joy + 1500; snd.fx("play");
   const go = () => { const i = eng.json("box_json").findIndex(c => c.d === p.d); if (i >= 0 && x.to_team(i)) { world.pals = world.pals.filter(q => q !== p); toast(`${p.n} is on your team now`); } else toast("There's no room for that right now"); };
-  talk = { name: esc(p.n), say: `${kind(p)}.<br>${esc(p.n)} ${PALSAYS[Math.floor(Math.random() * PALSAYS.length)]}`, no: "See you later", more: [...(S.team.length < 5 ? [["Come along with me", go, 1]] : []), ...rooms3(p)] };
+  talk = { name: esc(p.n), say: `“${esc(nick(p))}”, ${kind(p).toLowerCase()}.<br>${esc(p.n)} ${PALSAYS[Math.floor(Math.random() * PALSAYS.length)]}`, no: "See you later", more: [...(S.team.length < 5 ? [["Come along with me", go, 1]] : []), ...rooms3(p)] };
 }
 const putIn = id => world.s.home[id === "home" ? "put" : id], owned = k => (world.s.home.own[k] || 0), set = k => OWN.reduce((n, id) => n + putIn(id).filter(q => q[0] === k).length, 0), spare = () => FORSALE.filter(k => owned(k) > set(k));
 const furnImg = k => `<img class="wide" alt="" src="${icons["f" + k] ??= furnPic(k).toDataURL()}">`;
@@ -960,6 +961,8 @@ const acts = {
   keep(i) { x.keep(+i); snd.fx(+i ? "join" : "tap"); if (+i && [1, 2].includes(now().fight?.joined)) tally("keep"); }, wear(i) { world.s.look = +i; keepWorld(); },
   wfight(i) { x.wild_fight(+i); }, wpick() { pickOne("Who goes?", true, i => x.wild_fight(i)); }, wleave() { x.wild_leave(); },
   move(i) { snd.fx("tap"); x.move(+i); }, fclose() { const f = S.fight; x.fight_close(); if (f.wild && !f.npc && f.won) { tally("beat"); earn(3 + (f.them.lv >> 2)); } if (f.npc && duel) afterDuel(!!f.won); else duel = null; },
+  renick() { ask.nick = 1; }, nickback() { ask.nick = 0; },
+  nickset() { const s = world && world.s, c = ask.c, v = val("nickIn").replace(/[\u0000-\u001f]/g, "").slice(0, 14).trim(); if (!s) return; const all = [S.lead, ...S.team, ...eng.json("box_json")].map(q => String(q.d)); for (const d of Object.keys(s.nick)) if (!all.includes(d)) delete s.nick[d]; if (v && v !== c.nick) s.nick[c.d] = v; else delete s.nick[c.d]; keepWorld(); ask.nick = 0; },
   critter(k) { const c = k === "lead" ? S.lead : k[0] === "t" ? S.team[+k.slice(1)] : eng.json("box_json")[+k.slice(1)]; ask = { k, c }; },
   close() { ask = null; }, sure() { ask.sure = true; },
   lead(i) { x.lead(+i); ask = null; toast(`${now().lead.n} is out with you now`); }, tobox(i) { if (S.box >= 60) toast("Your box is full"); x.to_box(+i); ask = null; }, toteam(i) { x.to_team(+i); ask = null; }, letgo(i) { x.let_go(+i); ask = null; },

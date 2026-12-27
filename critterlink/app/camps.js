@@ -12,7 +12,7 @@ export function cleanCamp(c, looks) {
   if (!c || c.v !== 1) return null;
   const list = (l, n, f) => (Array.isArray(l) ? l.slice(0, n) : []).map(f).filter(Boolean);
   return { sign: text(c.sign, 60), look: int(c.look, 0, looks - 1) ? c.look : 0, fit: typeof c.fit === "string" && Object.hasOwn(OUTFITS, c.fit) ? c.fit : null,
-    pals: list(c.pals, 10, p => p && int(p.skin, 0, 65535) && int(p.st, 1, 3) ? { n: text(p.n, 14) || "Somebody", skin: p.skin, st: p.st } : null),
+    pals: list(c.pals, 10, p => p && int(p.skin, 0, 65535) && int(p.st, 1, 3) ? { n: text(p.n, 18) || "Somebody", skin: p.skin, st: p.st } : null),
     yard: list(c.yard, 40, q => Array.isArray(q) && typeof q[0] === "string" && int(q[1], 0, 20) && int(q[2], 0, 20) ? [q[0], q[1], q[2]] : null) };
 }
 export function cleanGift(g) {

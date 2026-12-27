@@ -12,6 +12,8 @@
 html, body { margin: 0; height: 100%; background: #0c0e20; color: var(--text); overscroll-behavior: none; }
 body { font: 17px/1.4 Atkinson, system-ui, sans-serif; }
 #app { position: relative; height: 100dvh; max-width: 480px; margin: 0 auto; overflow: hidden; background: var(--night); }
+/* from the Home Screen, an iPhone can say its screen is shorter than it is */
+@media (display-mode: standalone) { #app { height: max(100dvh, 100vh); } }
 canvas { image-rendering: pixelated; }
 #scene, #stage { position: absolute; inset: 0; width: 100%; height: 100%; }
 h1, h2, .px { font-family: Jersey, Atkinson, sans-serif; font-weight: 400; margin: 0; line-height: 1; }
@@ -107,7 +109,7 @@ input::placeholder { color: #9297c0; }
 .moves span { display: block; font-weight: 400; font-size: 14px; }
 
 /* pages of things */
-.page { position: absolute; inset: 0; bottom: var(--tabs); overflow-y: auto; -webkit-overflow-scrolling: touch; padding: calc(18px + env(safe-area-inset-top, 0px)) 20px 28px; background: var(--night); }
+.page { position: absolute; inset: 0; top: env(safe-area-inset-top, 0px); bottom: var(--tabs); overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 18px 20px 28px; background: var(--night); box-shadow: 0 -90px 0 var(--night); }
 .page > h1 { margin-bottom: 14px; }
 .page h2 { margin: 28px 0 8px; }
 .item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 0; min-height: 76px; border-radius: 0; background: none; text-align: left; font-weight: 400; border-bottom: 1px solid #343a70; }

@@ -282,7 +282,7 @@ export function person(look, d, f) {
 export class World {
   constructor(canvas, hooks, saved) {
     this.c = canvas; this.g = canvas.getContext("2d"); this.k = hooks;
-    this.s = { x: 60, y: 53, d: "down", far: 0, lit: 0, beat: {}, seen: [], look: 0, bag: {}, got: {}, jobs: {}, fits: [], fit: null, run: 0, in: null, back: null, coins: 0, home: null, rod: 0, log: {}, camp: null, best: null, cv: 0, cvi: 0, ...(saved || {}) };
+    this.s = { x: 60, y: 53, d: "down", far: 0, lit: 0, beat: {}, seen: [], look: 0, bag: {}, got: {}, jobs: {}, fits: [], fit: null, run: 0, in: null, back: null, coins: 0, home: null, rod: 0, log: {}, camp: null, best: null, cv: 0, cvi: 0, nick: {}, ...(saved || {}) };
     this.maps = [makeMap(), makeFar()]; this.room = null; this.pals = [];
     const H = this.s.home ??= { own: { bed: 1, table: 1 }, put: [["bed", 2, 2], ["table", 7, 5]], tune: null };
     if (!H.den) { if (saved?.home) { H.put = H.put.map(([k, x, y]) => [k, x + 1, y]); if (this.s.in === "home") { this.s.in = null; [this.s.x, this.s.y] = this.s.back || [60, 53]; } } H.den = []; H.yard = []; H.live = {}; }  // (the house got wider in the second version)
