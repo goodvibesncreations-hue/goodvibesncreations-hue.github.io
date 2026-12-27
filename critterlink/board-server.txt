@@ -246,6 +246,8 @@ async function netTurn(env, body, now) {
   catch (e) { if (!/no such table/.test(String(e))) throw e; await setupNet(env); res = await db.batch(todo); }
   const age = at => Math.max(0, Math.floor((now - at) / 1000));
   let out = "OK\nW " + NET.wait + "\n";
+  const landed = s.filter((x, i) => res[first + i].meta.changes).map(x => x[0]);
+  if (landed.length) await later(env, ring(env, landed, now));
   if (s.length) out += "S " + res.slice(first, read).map(x => x.meta.changes ? 1 : 0).join("") + "\n";
   for (const x of res[read].results) out += "P " + r.indexOf(x.box) + " " + age(x.at) + " " + x.data + "\n";
   for (const x of res[read + 1].results) out += "M " + r.indexOf(x.box) + " " + x.n + " " + age(x.at) + " " + x.data + "\n";
@@ -304,11 +306,16 @@ async function app(env, req, now, what) {
   }
   const cut = all.indexOf("\n"), [id, ticket] = all.slice(0, cut < 0 ? 0 : cut).split(" "), body = all.slice(cut + 1);
   if (!APP_ID.test(id || "") || !same(ticket, await appTicket(env, id))) return text("ERR locked", 403);
-  if (what === "net") return netTurn(env, body, now);
+  if (what === "net") {
+    const r = await netTurn(env, body, now);
+    if (r.ok && /"p":\[\[/.test(body)) try { await env.DB.prepare("UPDATE bells SET seen = ? WHERE who = ?").bind(/,"z":1\}$/.test(body) ? 0 : now, id).run(); } catch (e) {}  // it says "I'm on" every 45 seconds, and when it goes
+    return r;
+  }
   let q = null;
   try { q = JSON.parse(body); } catch (e) {}
   if (what === "camp") return camp(env, q, now);
   if (what === "raid") return raid(env, q, id, now);
+  if (what === "bell") return bell(env, q, id, now);
   if (what === "score") {  // the leaderboard: the app's place on it is worked out here, so nobody can send for somebody else
     if (!q || typeof q !== "object" || Array.isArray(q)) return text("ERR bad", 400);
     const me = hex(await appMac(env, "app-board", id)).slice(0, 16);
@@ -354,6 +361,8 @@ async function camp(env, q, now) {
   try { res = await db.batch(todo); }
   catch (e) { if (!/no such table/.test(String(e))) throw e; await setupCamp(env); res = await db.batch(todo); }
   let out = "OK\n";
+  const left = g.filter((x, i) => res[first + i * 2 + 1].meta.changes).map(x => x[0]);
+  if (left.length) await later(env, ring(env, [...new Set(left)], now));
   if (g.length) out += "G " + g.map((x, i) => res[first + i * 2].results.length || res[first + i * 2 + 1].meta.changes ? 1 : 0).join("") + "\n";
   if (r) for (const x of res[read].results) out += "C " + Math.max(0, Math.floor((now - x.at) / 1000)) + " " + x.data + "\n";
   if (m.length) for (const x of res[read + (r ? 1 : 0)].results) out += "M " + m.indexOf(x.box) + " " + x.n + " " + Math.max(0, Math.floor((now - x.at) / 1000)) + " " + x.data + "\n";
@@ -369,7 +378,7 @@ async function setupRaid(env) {
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS raids (room TEXT, seat INTEGER, who TEXT, at INTEGER, data TEXT, PRIMARY KEY (room, seat)) WITHOUT ROWID").run();
 }
 async function raid(env, q, id, now) {
-  if (!q || !isBox(q.r) || !whole(q.s, 0, 6) || (q.d !== undefined && (typeof q.d !== "string" || q.d.length > 1800 || !/^[A-Za-z0-9+/=]{16,}$/.test(q.d)))) return text("ERR bad", 400);
+  if (!q || !isBox(q.r) || !whole(q.s, 0, 6) || (q.b !== undefined && !isBox(q.b)) || (q.d !== undefined && (typeof q.d !== "string" || q.d.length > 1800 || !/^[A-Za-z0-9+/=]{16,}$/.test(q.d)))) return text("ERR bad", 400);
   const db = env.DB, todo = [];
   if (q.d) todo.push(db.prepare("INSERT INTO raids (room, seat, who, at, data) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(room, seat) DO UPDATE SET at = ?4, data = ?5 WHERE who = ?3").bind(q.r, q.s, id, now, q.d));
   todo.push(db.prepare("SELECT seat, at, data FROM raids WHERE room = ? ORDER BY seat").bind(q.r));
@@ -377,18 +386,94 @@ async function raid(env, q, id, now) {
   try { res = await db.batch(todo); }
   catch (e) { if (!/no such table/.test(String(e))) throw e; await setupRaid(env); res = await db.batch(todo); }
   if (q.d && !res[0].meta.changes) return text("ERR taken", 409);
+  if (q.d && q.b) await later(env, ring(env, [q.b], now));  // b: the friend this note is for, to be rung
   if (Math.random() < 0.005) try { await db.prepare("DELETE FROM raids WHERE at < ?").bind(now - 86400000).run(); } catch (e) {}
   return text("OK\n" + res[todo.length - 1].results.map(x => "S " + x.seat + " " + Math.max(0, Math.floor((now - x.at) / 1000)) + " " + x.data + "\n").join("") + "E\n");
 }
 
+// ---- notifications: a phone app that's closed buzzes when there's something in one of its boxes ----
+// The phone says which boxes are its own (messages, gifts, raid calls) and where its maker's push service can
+// reach it. The notice only says what kind it is and which box: the phone knows whose that is, this server doesn't.
+//   bell: {} what's needed to sign up.   {ep, p, a, b: [[box, kind]..]} sign up.   off, away, test.
+const BELL = { again: 25000, on: 70000, hosts: /^(web\.push\.apple\.com|[a-z0-9-]+\.push\.apple\.com|fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.notify\.windows\.com)$/ };
+async function setupBell(env) {
+  await setupPeople(env);
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS bells (who TEXT PRIMARY KEY, ep TEXT, p TEXT, a TEXT, at INTEGER, seen INTEGER) WITHOUT ROWID"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS bellbox (box TEXT PRIMARY KEY, who TEXT, kind TEXT, rang INTEGER) WITHOUT ROWID"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS bellwho ON bellbox (who)")]);
+}
+const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const un64u = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+const join = (...l) => { const o = new Uint8Array(l.reduce((n, x) => n + x.length, 0)); let n = 0; for (const x of l) { o.set(x, n); n += x.length; } return o; };
+const EC = { name: "ECDSA", namedCurve: "P-256" };
+async function bellKey(env) {  // this server's own pair of keys for push services, made the first time
+  const get = async () => { const r = await env.DB.prepare("SELECT v FROM settings WHERE k = 'push'").first(); return r && JSON.parse(r.v); };
+  const had = await get();
+  if (had) return had;
+  const k = await crypto.subtle.generateKey(EC, true, ["sign", "verify"]), j = await crypto.subtle.exportKey("jwk", k.privateKey);
+  const v = { pub: b64u(await crypto.subtle.exportKey("raw", k.publicKey)), jwk: { kty: j.kty, crv: j.crv, x: j.x, y: j.y, d: j.d } };
+  await env.DB.prepare("INSERT INTO settings (k, v) VALUES ('push', ?) ON CONFLICT(k) DO NOTHING").bind(JSON.stringify(v)).run();
+  return get();
+}
+async function hkdf(salt, ikm, info, n) {
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info }, await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]), n * 8));
+}
+async function sealPush(p, a, what) {  // RFC 8291: only that phone can open it
+  const theirs = un64u(p), me = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]), mine = new Uint8Array(await crypto.subtle.exportKey("raw", me.publicKey));
+  const secret = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: await crypto.subtle.importKey("raw", theirs, { name: "ECDH", namedCurve: "P-256" }, false, []) }, me.privateKey, 256));
+  const ikm = await hkdf(un64u(a), secret, join(enc.encode("WebPush: info\0"), theirs, mine), 32), salt = crypto.getRandomValues(new Uint8Array(16));
+  const k = await crypto.subtle.importKey("raw", await hkdf(salt, ikm, enc.encode("Content-Encoding: aes128gcm\0"), 16), "AES-GCM", false, ["encrypt"]), iv = await hkdf(salt, ikm, enc.encode("Content-Encoding: nonce\0"), 12);
+  return join(salt, new Uint8Array([0, 0, 16, 0, 65]), mine, new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, join(enc.encode(JSON.stringify(what)), new Uint8Array([2])))));
+}
+async function push(env, key, b, what, now, ttl) {
+  const j = o => b64u(enc.encode(JSON.stringify(o))), head = j({ typ: "JWT", alg: "ES256" }) + "." + j({ aud: new URL(b.ep).origin, exp: Math.floor(now / 1000) + 43200, sub: SITE + "/critterlink/" });
+  const sig = b64u(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, await crypto.subtle.importKey("jwk", key.jwk, EC, false, ["sign"]), enc.encode(head)));
+  const r = await fetch(b.ep, { method: "POST", redirect: "manual", body: await sealPush(b.p, b.a, what), headers: { authorization: "vapid t=" + head + "." + sig + ", k=" + key.pub, "content-encoding": "aes128gcm", "content-type": "application/octet-stream", ttl: String(ttl), urgency: "high" } });
+  if (r.status === 404 || r.status === 410) await env.DB.batch(["bells", "bellbox"].map(t => env.DB.prepare("DELETE FROM " + t + " WHERE who = ?").bind(b.who)));  // that phone's gone, or said stop
+  return r.status;
+}
+// Something's in these boxes. Whoever's got the app open sees it there, and nobody's rung over and over.
+async function ring(env, boxes, now) {
+  try {
+    const l = (await env.DB.prepare("SELECT x.box, x.kind, b.who, b.ep, b.p, b.a FROM bellbox x JOIN bells b ON b.who = x.who WHERE x.box IN (" + boxes.map(() => "?").join(",") + ") AND x.rang < ? AND b.seen < ?").bind(...boxes, now - BELL.again, now - BELL.on).all()).results;
+    if (!l.length) return;
+    await env.DB.batch(l.map(x => env.DB.prepare("UPDATE bellbox SET rang = ? WHERE box = ?").bind(now, x.box)));
+    const key = await bellKey(env);
+    for (const x of l) try { await push(env, key, x, { k: x.kind, b: x.box.slice(0, 12) }, now, x.kind === "r" ? 600 : 86400); } catch (e) {}
+  } catch (e) {}  // (no one's signed up yet, or no luck: the message itself is safe)
+}
+const later = (env, p) => env.later ? env.later(p) : p;
+async function bell(env, q, id, now) {
+  if (!q || typeof q !== "object" || Array.isArray(q)) return text("ERR bad", 400);
+  const db = env.DB;
+  if (q.away === 1) { try { await db.prepare("UPDATE bells SET seen = 0 WHERE who = ?").bind(id).run(); } catch (e) {} return text("OK"); }
+  await setupBell(env);
+  if (q.off === 1) { await db.batch(["bells", "bellbox"].map(t => db.prepare("DELETE FROM " + t + " WHERE who = ?").bind(id))); return text("OK"); }
+  const key = await bellKey(env);
+  if (q.test === 1) {
+    const b = await db.prepare("SELECT who, ep, p, a, at FROM bells WHERE who = ?").bind(id).first();
+    return b ? text("OK\n" + await push(env, key, b, { k: "t", b: "" }, now, 60)) : text("ERR none", 404);
+  }
+  if (q.ep === undefined) return text("OK\n" + key.pub);
+  let host = ""; try { const u = new URL(q.ep); if (u.protocol === "https:" && !u.port) host = u.hostname; } catch (e) {}
+  if (typeof q.ep !== "string" || q.ep.length > 1000 || !BELL.hosts.test(host) || typeof q.p !== "string" || !/^[A-Za-z0-9_-]{87}$/.test(q.p) || typeof q.a !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(q.a) ||
+    !Array.isArray(q.b) || q.b.length > 60 || !q.b.every(x => Array.isArray(x) && isBox(x[0]) && ["m", "g", "r"].includes(x[1]))) return text("ERR bad", 400);
+  const todo = [db.prepare("INSERT INTO bells (who, ep, p, a, at, seen) VALUES (?1, ?2, ?3, ?4, ?5, ?5) ON CONFLICT(who) DO UPDATE SET ep = ?2, p = ?3, a = ?4, at = ?5, seen = ?5").bind(id, q.ep, q.p, q.a, now), db.prepare("DELETE FROM bellbox WHERE who = ?").bind(id)];
+  for (const [box, kind] of q.b) todo.push(db.prepare("INSERT INTO bellbox (box, who, kind, rang) VALUES (?1, ?2, ?3, 0) ON CONFLICT(box) DO UPDATE SET who = ?2, kind = ?3").bind(box, id, kind));
+  await db.batch(todo);
+  return text("OK\n" + key.pub);
+}
+
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
+    if (ctx && ctx.waitUntil) env = { DB: env.DB, BOARD_KEY: env.BOARD_KEY, later: p => { ctx.waitUntil(p); } };  // (nobody waits for a notification to go out)
     const url = new URL(req.url), now = Date.now();
     try {
       if (req.method === "OPTIONS") return text("");
       if (req.method === "POST" && url.pathname === "/score") return await score(env, req, now);
       if (req.method === "POST" && url.pathname === "/net") return await net(env, req, now);
-      if (req.method === "POST" && /^\/app\/(unlock|restore|net|save|camp|score|raid)$/.test(url.pathname)) return await app(env, req, now, url.pathname.slice(5));
+      if (req.method === "POST" && /^\/app\/(unlock|restore|net|save|camp|score|raid|bell)$/.test(url.pathname)) return await app(env, req, now, url.pathname.slice(5));
       if (req.method === "POST" && url.pathname === "/hide") return await hide(env, req, now);
       if (req.method === "POST" && url.pathname === "/request") return await request(env, req, now);
       if (req.method === "POST" && url.pathname === "/people") return await people(env, req, now);

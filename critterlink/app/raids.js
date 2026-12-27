@@ -3,6 +3,7 @@
 // key, which only the invited friends get. One of them runs the fight: they gather the moves and add a line to its book.
 // The book is all it takes to know the whole fight, so when whoever runs it drops out, the next one carries on.
 import { sha, hex, b64, un64, text } from "./camps.js";
+import { ringBox } from "./bell.js";
 const enc = new TextEncoder(), dec = new TextDecoder(), int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 export const TURN = 20000, SHOW = 1250, SEATS = 6, PARTY = 4;
 const GONE = 20, TAKE = 25, LOBBY = 900000, OLD = 3600000;
@@ -37,7 +38,7 @@ export class Raids {
   un(h) { return Uint8Array.from(h.match(/../g), b => parseInt(b, 16)); }
   async note(i, id, theirs) {  // where the invitation for this friend is, and its key
     const p = this.x.camp_key(i, theirs ? 1 : 0); if (!p) return null;
-    const raw = this.l.e.mem().slice(p, p + 32); return [hex((await sha(raw, "raid" + id)).slice(0, 16)), await sha(raw, "raidseal" + id)];
+    const raw = this.l.e.mem().slice(p, p + 32); return [hex((await sha(raw, "raid" + id)).slice(0, 16)), await sha(raw, "raidseal" + id), await ringBox(raw)];
   }
   rnd(n) { return crypto.getRandomValues(new Uint8Array(n)); }
   begin(r) { this.clear(); this.r = r; this.x.raid_on(1); this.at = 0; this.save(); }
@@ -147,7 +148,7 @@ export class Raids {
     for (const f of friends) {
       if (f.dev !== "phone" || this.asks[f.i] === 1) continue;
       const r = this.r, n = await this.note(f.i, r.id, false); if (!n) continue;
-      const t = await this.ask({ r: n[0], s: 0, d: await this.seal(n[1], { v: 1, room: r.room, key: r.key }) });
+      const t = await this.ask({ r: n[0], s: 0, b: n[2], d: await this.seal(n[1], { v: 1, room: r.room, key: r.key }) });
       if (this.r !== r) return;
       if (t) { this.asks[f.i] = 1; this.x.raid_invite(f.i, r.id); }
     }

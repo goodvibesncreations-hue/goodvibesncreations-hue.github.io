@@ -85,10 +85,10 @@ export class Line {
     this.busy = false;
   }
   leaving() {  // the app is going away: say so (friends see "offline" right away)
-    if (!this.ticket || !this.server || this.busy || !this.e.x.net_need()) return;
+    if (!this.ticket || !this.server || this.busy || !this.e.x.net_need()) return false;
     this.e.x.net_make(1);
-    fetch(this.server + "/app/net", { method: "POST", keepalive: true, headers: { "content-type": "text/plain" }, body: this.e.id + " " + this.ticket + "\n" + this.e.str(this.e.x.text()) }).catch(() => {});
-    this.at = 0;
+    fetch(this.server + "/app/net", { method: "POST", keepalive: true, headers: { "content-type": "text/plain" }, body: this.e.id + " " + this.ticket + "\n" + this.e.str(this.e.x.text()).replace(/\}$/, ",\"z\":1}") }).catch(() => {});  // z: ring me from now on
+    this.at = 0; return true;
   }
 }
 

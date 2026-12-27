@@ -7,6 +7,7 @@ import { ITEMS, BERRIES, OUTFITS, JOBS, CHEST } from "./jobs.js";
 import { Camps, GIFTS, cleanCamp } from "./camps.js";
 import { Games } from "./games.js";
 import { Raids, SHOW } from "./raids.js";
+import { Bell } from "./bell.js";
 import { png } from "./png.js";
 import { CORVIN, TEAM, CHAPTERS, AFTER, PAGE7, FISH, BOOT } from "./story.js";
 
@@ -18,7 +19,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 let newer = false;
-let raids = null, eng, x, saves, line, backup, S = null, tab = "world", world = null, talk = null, duel = null, seg = "team", friend = -1, picker = null, ask = null, note = "", lockSay = "", restoring = false, installer = null;
+let bell = null, raids = null, eng, x, saves, line, backup, S = null, tab = "world", world = null, talk = null, duel = null, seg = "team", friend = -1, picker = null, ask = null, note = "", lockSay = "", restoring = false, installer = null;
 
 // ---- pictures for lists ----
 const pics = new Map();
@@ -130,6 +131,7 @@ function friendsPage() {
   }
   const h = S.code ? Math.max(1, Math.round(S.codeLeft / 3600)) : 0;
   return `<div class="page"><h1>Friends</h1>${lineSay() ? `<p style="margin-bottom:8px">${lineSay()}</p>` : ""}${S.friends.map(f => `<button class="item" data-act="friend" data-i="${f.i}">${f.c ? img(f.c) : ""}<span class="grow"><b>${esc(f.n)}</b>${status(f)}${f.mine ? ", your " + f.dev : ""}</span>${f.unread ? `<span class="count" aria-label="${f.unread} new messages">${f.unread}</span>` : ""}</button>`).join("") || `<p>Link up with someone who has the app, a watch or a CYD, then you can chat, battle and trade from anywhere.</p>`}
+  ${S.friends.length && bell.can && !bell.on && !bell.no && !keep.get("clBellNo") ? `<h2>Don't miss them</h2>${bellSwitch()}<button class="quiet" data-act="bellhide" style="padding-left:0">No thanks</button>` : ""}
   ${callable().length ? `<h2>Boss raid</h2><p>Find a boss and fight it with up to three friends who have the phone app, wherever they are.</p><button data-act="raid" class="main" style="margin-top:8px;width:100%">Find a boss</button>` : ""}
   <h2>Add a friend</h2>${S.code ? `<p>Give this code to one friend. It works once, for ${h} more ${h === 1 ? "hour" : "hours"}.</p><p class="code" style="margin:6px 0 10px">${S.code}</p><div class="row">${navigator.share ? `<button data-act="share">Send it</button>` : `<button data-act="copy" data-i="${S.code}">Copy it</button>`}<button data-act="newcode">Make a new one</button></div>` : `<button data-act="makecode" style="width:100%">Make a code for a friend</button>`}
   <form id="linkForm" style="margin-top:18px"><label for="linkIn">Or type a friend's code</label><div class="row" style="margin-top:6px"><input id="linkIn" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="14" placeholder="BCD-FGH-JKL" style="flex:2"><button class="main">Link</button></div></form>
@@ -149,9 +151,10 @@ function morePage() {
   ${world.s.fits.length ? `<div class="looks fits">${[null, ...world.s.fits].map(f => `<button data-act="dress" data-i="${f || ""}" aria-pressed="${world.s.fit === f}"><img alt="" src="${lookPic(world.s.look, f)}">${f ? OUTFITS[f].n : "My own"}</button>`).join("")}</div>` : `<p class="small dim" style="margin-top:8px">Some of the people you help will give you clothes.</p>`}
   <h2>Sound</h2>${[["clMusic", "Music", 2], ["clNoise", "Sounds", 2]].map(([k, t, d]) => `<div class="row" style="align-items:center;margin-top:8px" role="group" aria-label="${t}"><span style="flex:1.2">${t}</span>${["Off", "Low", "On"].map((n, i) => `<button data-act="loud" data-i="${k},${i}" class="${lvl(k, d) === i ? "main" : ""}" aria-pressed="${lvl(k, d) === i}" aria-label="${t} ${n}">${n}</button>`).join("")}</div>`).join("")}
   <p class="small dim" style="margin-top:8px">${apple ? "Hear nothing? Turn off silent mode on your iPhone, then turn the volume up." : "Hear nothing? Turn up your phone's media volume."}</p>
+  <h2>Notifications</h2>${bellSwitch()}
   <h2>Record</h2><p>${S.wins} won and ${S.losses} lost against friends. ${S.tier[0] + S.tier.slice(1).toLowerCase()} rank, ${S.rank} points.</p>
   ${installer ? `<button class="main" data-act="install" style="margin-top:20px;width:100%">Add to Home Screen</button>` : ""}
-  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.27 (10fd)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
+  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.27 (1d96)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
   <button class="quiet" data-act="restoreOn" style="padding-left:0">Bring back critters from a backup code</button></div>`;
 }
 
@@ -371,6 +374,25 @@ function raidCalls() {
   if (!raids || raids.r || peeking || talk || ask || picker || S.with || S.fight || S.wild || S.egg || S.link || document.hidden || !line.ticket || (games && games.on) || (world && world.fish)) return;
   const f = S.friends.find(f => f.raid && !ASIDE.has(f.raid) && !LATE.has(f.raid)); if (f) { ASIDE.add(f.raid); answerCall(f.i); }
 }
+// ---- buzzing for friends while the app's closed ----
+const bellSwitch = () => bell.on ? `<p>This phone buzzes when a friend writes, leaves a gift or calls a raid.</p><div class="row" style="margin-top:8px"><button data-act="belltest">Try it</button><button data-act="belloff">Turn off</button></div>`
+  : bell.no ? `<p>Your phone is blocking them. Allow notifications for Critterlink in your phone's settings, then come back.</p>`
+  : !bell.can ? `<p>${apple && !installed ? "Add Critterlink to your Home Screen and open it from there to get notifications." : "This browser can't show notifications."}</p>`
+  : `<p>Buzz when a friend writes, leaves a gift or calls a raid, even with the app closed.</p><button data-act="bellon" class="main" style="margin-top:8px;width:100%"${bell.busy ? " disabled" : ""}>${bell.busy ? "One moment" : "Turn on notifications"}</button>`;
+let cameFrom = (/^#(?:.*&)?from=([mgrt][0-9a-f]{0,12})$/.exec(location.hash) || [])[1] || "";
+async function goFrom() {  // a notification was tapped: there we go
+  const q = cameFrom; if (!q || !S || S.egg || !line.ticket || S.fight || (raids && raids.r)) return;
+  cameFrom = ""; const i = await bell.who(q.slice(1), S.friends);
+  if (i < 0 || talk || ask) return;
+  if (q[0] === "m") { tab = "friends"; friend = i; } else if (q[0] === "r") { if (S.friends[i].raid) ASIDE.delete(S.friends[i].raid); tab = "friends"; friend = i; } else tab = "world";
+  render();
+}
+function startBell() {
+  bell = new Bell(line, keep, (i, t) => { const p = x.camp_key(i, t ? 1 : 0); return p ? eng.mem().slice(p, p + 32) : null; });
+  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (e.data && typeof e.data.from === "string") { cameFrom = e.data.from; goFrom(); } });
+  if (cameFrom) history.replaceState(null, "", location.href.replace(/[#&]from=\w*/, ""));
+  bell.clear();
+}
 function startRaids() {
   raids = new Raids(line, { name: () => S.name, keep: o => { if (o) keep.set("clRaid", JSON.stringify(o)); else try { localStorage.removeItem("clRaid"); } catch (e) {} },
     ended: w => { talk = null; say("Boss raid", { off: "The raid was called off.", late: "The raid started without you.", full: "The party's already full.", long: "Nobody came in time, and the boss wandered off." }[w]); render(); },
@@ -489,7 +511,7 @@ function frame(t) {
 }
 let wobble = 0, hop = 0, touched = 0;
 const debug = new URLSearchParams(location.hostname === "localhost" ? location.hash.slice(1) : "");  // for tests only
-if (location.hostname === "localhost") window.test = { get world() { return world; }, get games() { return games; }, get raids() { return raids; }, get S() { return S; }, pad, get x() { return x; }, snd, put: (x1, y1) => { world.s.x = x1; world.s.y = y1; world.settle(); world.look(); } };
+if (location.hostname === "localhost") window.test = { get world() { return world; }, get games() { return games; }, get raids() { return raids; }, get bell() { return bell; }, get S() { return S; }, pad, get x() { return x; }, snd, put: (x1, y1) => { world.s.x = x1; world.s.y = y1; world.settle(); world.look(); } };
 
 // ---- out in the world ----
 const walkPic = document.createElement("canvas"); walkPic.width = walkPic.height = 192;
@@ -940,6 +962,9 @@ const acts = {
   close() { ask = null; }, sure() { ask.sure = true; },
   lead(i) { x.lead(+i); ask = null; toast(`${now().lead.n} is out with you now`); }, tobox(i) { if (S.box >= 60) toast("Your box is full"); x.to_box(+i); ask = null; }, toteam(i) { x.to_team(+i); ask = null; }, letgo(i) { x.let_go(+i); ask = null; },
   friend(i) { friend = +i; note = ""; },
+  async bellon() { const r = await bell.turnOn(S.friends); toast(r === "on" ? "Notifications are on" : r === "no" ? "Your phone said no to notifications" : "That didn't work. Check your internet and try again."); render(); },
+  async belloff() { await bell.turnOff(); toast("Notifications are off"); render(); }, async belltest() { toast(await bell.test() ? "Sent. It should buzz in a moment." : "It couldn't be sent. Turn them off and on again."); },
+  bellhide() { keep.set("clBellNo", "1"); },
   raid() { findBoss(); }, raidjoin(i) { answerCall(+i); }, raidgo() { if (!raids.start()) toast("Wait for a friend to join"); else snd.fx("special"); }, rmove(i) { snd.fx("tap"); raids.move(+i); }, raiddone() { raids.end(); },
   raidleave() { if (raids.lobby) { raids.leave(); return; } talk = { name: "Leave the raid?", say: "The others go on without you, and you don't get a prize.", no: "Stay", more: [["Leave", () => raids.leave()]] }; },
   raidtext() { navigator.share({ text: `I found a boss in Critterlink! Open the app and join me: ${location.href.split("#")[0]}` }).catch(() => {}); },
@@ -984,6 +1009,7 @@ function beat() {
   x.tick();
   line.turn(eng.now());
   render();
+  if (bell && !document.hidden) { bell.turn(S.friends); if (cameFrom) goFrom(); }
   if (raids) { raids.tick(eng.now()); raids.turn(eng.now(), S.friends); raidCalls(); }
   if (camps && world && !document.hidden) { camps.turn(eng.now(), S.friends, world.s.camp); visitors(); }
   if (newer && !(raids && raids.r) && !talk && !ask && !picker && !S.fight && !S.with && !S.wild && !S.link && !(games && games.on) && !(world && world.fish) && !S.egg) { newer = false; talk = { name: "There's a new version", say: "It's ready to go. Your critters stay just as they are.", no: "Later", more: [["Open it now", () => { x.tick(); if (world) keepWorld(); location.reload(); }, 1]] }; render(); }
@@ -1003,6 +1029,7 @@ async function main() {
   fetch("../board.txt", { cache: "no-cache" }).then(r => r.ok ? r.text() : "").then(t => { t = t.trim(); if (/^https:\/\//.test(t) || debug.get("server")) { line.server = debug.get("server") || t; keep.set("clServer", line.server); } }).catch(() => {});
   S = eng.state();
   if (!S.egg) startWorld();
+  startBell();
   startRaids();
   layout(); render(); layout();
   addEventListener("resize", () => { if (document.activeElement?.tagName !== "INPUT") layout(); });
@@ -1011,7 +1038,7 @@ async function main() {
   document.addEventListener("visibilitychange", () => {
     if (gone) return;
     snd.hush(document.hidden);
-    if (document.hidden) { x.tick(); line.leaving(); if (saves.touched && !S.egg && Date.now() - savedAt > 60000) { savedAt = Date.now(); backup.save(); } if (world) keepWorld(); }
+    if (document.hidden) { x.tick(); if (!line.leaving()) bell.away(); if (saves.touched && !S.egg && Date.now() - savedAt > 60000) { savedAt = Date.now(); backup.save(); } if (world) keepWorld(); } else bell.clear();
   });
   navigator.storage?.persist?.();
 }
