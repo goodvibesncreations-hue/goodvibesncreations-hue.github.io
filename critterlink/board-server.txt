@@ -308,6 +308,7 @@ async function app(env, req, now, what) {
   let q = null;
   try { q = JSON.parse(body); } catch (e) {}
   if (what === "camp") return camp(env, q, now);
+  if (what === "raid") return raid(env, q, id, now);
   if (what === "score") {  // the leaderboard: the app's place on it is worked out here, so nobody can send for somebody else
     if (!q || typeof q !== "object" || Array.isArray(q)) return text("ERR bad", 400);
     const me = hex(await appMac(env, "app-board", id)).slice(0, 16);
@@ -360,6 +361,26 @@ async function camp(env, q, now) {
   return text(out + "E\n");
 }
 
+// ---- online boss raids ----
+// A raid is a room with a name only the party knows, and a seat for each player: seat 0 finds the boss and
+// says how each round went. What's on a seat is sealed by the app. Only whoever took a seat can write on it.
+//   r: the room.  s: my seat.  d: what to put on it (left out: just looking).  Back: every seat.
+async function setupRaid(env) {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS raids (room TEXT, seat INTEGER, who TEXT, at INTEGER, data TEXT, PRIMARY KEY (room, seat)) WITHOUT ROWID").run();
+}
+async function raid(env, q, id, now) {
+  if (!q || !isBox(q.r) || !whole(q.s, 0, 6) || (q.d !== undefined && (typeof q.d !== "string" || q.d.length > 1800 || !/^[A-Za-z0-9+/=]{16,}$/.test(q.d)))) return text("ERR bad", 400);
+  const db = env.DB, todo = [];
+  if (q.d) todo.push(db.prepare("INSERT INTO raids (room, seat, who, at, data) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(room, seat) DO UPDATE SET at = ?4, data = ?5 WHERE who = ?3").bind(q.r, q.s, id, now, q.d));
+  todo.push(db.prepare("SELECT seat, at, data FROM raids WHERE room = ? ORDER BY seat").bind(q.r));
+  let res;
+  try { res = await db.batch(todo); }
+  catch (e) { if (!/no such table/.test(String(e))) throw e; await setupRaid(env); res = await db.batch(todo); }
+  if (q.d && !res[0].meta.changes) return text("ERR taken", 409);
+  if (Math.random() < 0.005) try { await db.prepare("DELETE FROM raids WHERE at < ?").bind(now - 86400000).run(); } catch (e) {}
+  return text("OK\n" + res[todo.length - 1].results.map(x => "S " + x.seat + " " + Math.max(0, Math.floor((now - x.at) / 1000)) + " " + x.data + "\n").join("") + "E\n");
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), now = Date.now();
@@ -367,7 +388,7 @@ export default {
       if (req.method === "OPTIONS") return text("");
       if (req.method === "POST" && url.pathname === "/score") return await score(env, req, now);
       if (req.method === "POST" && url.pathname === "/net") return await net(env, req, now);
-      if (req.method === "POST" && /^\/app\/(unlock|restore|net|save|camp|score)$/.test(url.pathname)) return await app(env, req, now, url.pathname.slice(5));
+      if (req.method === "POST" && /^\/app\/(unlock|restore|net|save|camp|score|raid)$/.test(url.pathname)) return await app(env, req, now, url.pathname.slice(5));
       if (req.method === "POST" && url.pathname === "/hide") return await hide(env, req, now);
       if (req.method === "POST" && url.pathname === "/request") return await request(env, req, now);
       if (req.method === "POST" && url.pathname === "/people") return await people(env, req, now);

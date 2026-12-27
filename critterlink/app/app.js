@@ -6,6 +6,7 @@ import { FURN, FORSALE, ROOMS, OWN, CAP, LOCKED, PALSAYS, NELLSAYS, PAGES } from
 import { ITEMS, BERRIES, OUTFITS, JOBS, CHEST } from "./jobs.js";
 import { Camps, GIFTS, cleanCamp } from "./camps.js";
 import { Games } from "./games.js";
+import { Raids, SHOW } from "./raids.js";
 import { png } from "./png.js";
 import { CORVIN, TEAM, CHAPTERS, AFTER, PAGE7, FISH, BOOT } from "./story.js";
 
@@ -17,7 +18,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 let newer = false;
-let eng, x, saves, line, backup, S = null, tab = "world", world = null, talk = null, duel = null, seg = "team", friend = -1, picker = null, ask = null, note = "", lockSay = "", restoring = false, installer = null;
+let raids = null, eng, x, saves, line, backup, S = null, tab = "world", world = null, talk = null, duel = null, seg = "team", friend = -1, picker = null, ask = null, note = "", lockSay = "", restoring = false, installer = null;
 
 // ---- pictures for lists ----
 const pics = new Map();
@@ -120,6 +121,7 @@ function friendsPage() {
   if (f) {
     const l = eng.json("chat_json", friend), can = f.on && f.can === 1 && !f.busy, when = t => new Date(Date.UTC(2026, 0, 1) + t * 1000).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: "UTC" });
     return `<div class="page talk"><button class="back" data-act="friend" data-i="-1">All friends</button><div class="row" style="align-items:center">${f.c ? img(f.c).replace('class="pic"', 'class="pic" style="flex:none"') : ""}<div><h1>${esc(f.n)}</h1><p>${status(f)}</p>${f.c ? `<p class="dim small">With ${esc(f.c.n)}, level ${f.c.lv}</p>` : ""}</div></div>
+    ${f.raid && !LATE.has(f.raid) ? `<button class="main" data-act="raidjoin" data-i="${f.i}" style="margin-top:12px;width:100%">Join ${esc(f.n)}'s boss raid</button>` : ""}
     <div class="row" style="margin-top:12px"><button class="main" data-act="battle"${can ? "" : " disabled"}>Battle</button>${f.mine ? `<button data-act="send"${can ? "" : " disabled"}>Send a critter</button>` : `<button data-act="trade"${can && S.team.length ? "" : " disabled"}>Trade or gift</button>`}</div>
     ${f.dev === "phone" ? `<button data-act="visit" style="margin-top:8px;width:100%"${line.ticket ? "" : " disabled"}>Visit ${f.mine ? "its" : "their"} camp</button>` : ""}
     ${f.mine ? `<p class="small" style="margin-top:8px">Your own ${f.dev}. You share one Dex, and critters can travel between you. <button class="quiet" data-act="own" data-i="0" style="padding:0;min-height:0;font-size:inherit">Not mine</button></p>` : f.dev !== "phone" && !S.friends.some(q => q.mine) ? `<button data-act="own" data-i="1" style="margin-top:8px;width:100%">This is my own ${f.heard ? f.dev : "watch or CYD"}</button>` : ""}
@@ -128,6 +130,7 @@ function friendsPage() {
   }
   const h = S.code ? Math.max(1, Math.round(S.codeLeft / 3600)) : 0;
   return `<div class="page"><h1>Friends</h1>${lineSay() ? `<p style="margin-bottom:8px">${lineSay()}</p>` : ""}${S.friends.map(f => `<button class="item" data-act="friend" data-i="${f.i}">${f.c ? img(f.c) : ""}<span class="grow"><b>${esc(f.n)}</b>${status(f)}${f.mine ? ", your " + f.dev : ""}</span>${f.unread ? `<span class="count" aria-label="${f.unread} new messages">${f.unread}</span>` : ""}</button>`).join("") || `<p>Link up with someone who has the app, a watch or a CYD, then you can chat, battle and trade from anywhere.</p>`}
+  ${callable().length ? `<h2>Boss raid</h2><p>Find a boss and fight it with up to three friends who have the phone app, wherever they are.</p><button data-act="raid" class="main" style="margin-top:8px;width:100%">Find a boss</button>` : ""}
   <h2>Add a friend</h2>${S.code ? `<p>Give this code to one friend. It works once, for ${h} more ${h === 1 ? "hour" : "hours"}.</p><p class="code" style="margin:6px 0 10px">${S.code}</p><div class="row">${navigator.share ? `<button data-act="share">Send it</button>` : `<button data-act="copy" data-i="${S.code}">Copy it</button>`}<button data-act="newcode">Make a new one</button></div>` : `<button data-act="makecode" style="width:100%">Make a code for a friend</button>`}
   <form id="linkForm" style="margin-top:18px"><label for="linkIn">Or type a friend's code</label><div class="row" style="margin-top:6px"><input id="linkIn" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="14" placeholder="BCD-FGH-JKL" style="flex:2"><button class="main">Link</button></div></form>
   <p class="small" role="status" style="margin-top:8px;min-height:22px">${esc(note)}</p>
@@ -148,7 +151,7 @@ function morePage() {
   <p class="small dim" style="margin-top:8px">${apple ? "Hear nothing? Turn off silent mode on your iPhone, then turn the volume up." : "Hear nothing? Turn up your phone's media volume."}</p>
   <h2>Record</h2><p>${S.wins} won and ${S.losses} lost against friends. ${S.tier[0] + S.tier.slice(1).toLowerCase()} rank, ${S.rank} points.</p>
   ${installer ? `<button class="main" data-act="install" style="margin-top:20px;width:100%">Add to Home Screen</button>` : ""}
-  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.27 (76e0)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
+  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.27 (10fd)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
   <button class="quiet" data-act="restoreOn" style="padding-left:0">Bring back critters from a backup code</button></div>`;
 }
 
@@ -200,6 +203,8 @@ let heard = { with: 0, unread: 0, link: 0 };
 function tune(m) {
   if (m === "install" || m === "lock" || m === "egg" || !world) return "egg";
   if (m === "wild") return "battle";
+  if (m === "raid") return raids.prize ? null : "keeper";
+  if (m === "hall") return "deep";
   if (m === "fight") return S.fight.step === 3 ? null : duel && duel.rival ? "rival" : duel && duel.keeper !== undefined ? "keeper" : "battle";
   if (world.s.in) return OWN.includes(world.s.in) && world.s.home.tune || "village";
   if (world.s.far) return "far";
@@ -221,7 +226,7 @@ for (const k of ["pointerdown", "pointerup", "keydown"]) document.addEventListen
 const ICON = { world: "M3 5h6v2h6V5h6v14h-6v-2H9v2H3zM5 7v10h2V7zM11 9v6h2V9zM17 7v10h2V7z", home: "M4 11h2V9h2V7h2V5h4v2h2v2h2v2h2v9h-7v-6h-2v6H4z", critters: "M9 11h6v2h2v2h1v4h-3v1H9v-1H6v-4h1v-2h2zM4 9h3v4H4zM17 9h3v4h-3zM8 4h3v5H8zM13 4h3v5h-3z", friends: "M6 5h5v5H6zM14 7h4v4h-4zM4 12h9v7H4zM14 13h6v6h-6z", more: "M4 5h16v3H4zM4 11h16v3H4zM4 17h16v3H4z" };
 let last = {}, held = false, holdTimer = 0;
 function put(el, k, html) { if (last[k] === html) return false; last[k] = html; const f = el.contains(document.activeElement) ? document.activeElement : null, key = f && f.dataset.act ? `[data-act="${f.dataset.act}"]${f.dataset.i !== undefined ? `[data-i="${f.dataset.i}"]` : ""}` : null; el.innerHTML = html; if (key) el.querySelector(key)?.focus({ preventScroll: true }); return true; }
-function mode() { return !S ? "" : apple && !installed && !keep.get("clHere") && S.egg && !S.taps ? "install" : restoring || !line.ticket ? "lock" : S.egg ? "egg" : S.fight ? "fight" : S.wild ? "wild" : tab; }
+function mode() { return !S ? "" : apple && !installed && !keep.get("clHere") && S.egg && !S.taps ? "install" : restoring || !line.ticket ? "lock" : S.egg ? "egg" : S.fight ? "fight" : raids && raids.r ? (raids.fight ? "raid" : "hall") : S.wild ? "wild" : tab; }
 let pageKey = "";
 function render() {
   S = eng.state();
@@ -229,17 +234,17 @@ function render() {
   if (saves.failed && !render.told) { render.told = true; toast("This phone couldn't save. Free up some space, or you may lose progress."); }
   if (friend >= 0 && !S.friends[friend]) friend = -1;
   if (world) { const on = S.friends.filter(f => f.on), k = on.map(f => f.i + (f.c ? "," + f.c.skin + f.c.st : "")).join(); if (k !== render.on) { render.on = k; world.setFriends(on.map(f => ({ friend: f.i, name: f.n, c: f.c }))); } }
-  if (games && games.on && (S.fight || S.egg || mode() === "lock")) games.close();  // a friend's battle has begun
+  if (games && games.on && (S.fight || (raids && raids.r) || S.egg || mode() === "lock")) games.close();  // a friend's battle has begun
   const m = mode(), key = m + seg + friend;
   listen(m);
   if (m === "fight" && S.fight.step === 3 && !fx.done) { fx.done = true; if (!S.fight.lost) snd.fx(S.fight.won ? "win" : "lose"); }
   if (m !== "fight") fx.done = false;
   if (held) return;
   const typing = document.activeElement?.tagName === "INPUT" && view.contains(document.activeElement) && key === pageKey;
-  view.className = ["install", "lock", "egg", "home", "fight", "wild", "world"].includes(m) ? "scene" : "";
+  view.className = ["install", "lock", "egg", "home", "fight", "raid", "wild", "world"].includes(m) ? "scene" : "";
   if (!typing) {
     const page = view.querySelector(".page"), top = key === pageKey && page ? page.scrollTop : 0, log = view.querySelector(".log"), low = !log || log.scrollHeight - log.scrollTop - log.clientHeight < 60 || key !== pageKey;
-    if (put(view, "view", { install: installPage, lock: lockPage, egg: eggPage, home: homePage, wild: wildPage, world: worldPage, fight: fightPage, critters: crittersPage, friends: friendsPage, more: morePage }[m]())) {
+    if (put(view, "view", { install: installPage, lock: lockPage, egg: eggPage, home: homePage, wild: wildPage, world: worldPage, fight: fightPage, raid: raidPage, hall: hallPage, critters: crittersPage, friends: friendsPage, more: morePage }[m]())) {
       if (top && view.querySelector(".page")) view.querySelector(".page").scrollTop = top;
       const l = view.querySelector(".log"); if (l && low) l.scrollTop = l.scrollHeight;
     }
@@ -265,19 +270,127 @@ let toasts = [], toastOn = 0;
 function toast(t) { toasts.push(t); if (!toastOn) nextToast(); }
 function nextToast() { const t = toasts.shift(), el = $("toast"); clearTimeout(toastOn); if (!t) { toastOn = 0; el.className = ""; return; } el.textContent = t; el.className = "on"; toastOn = setTimeout(nextToast, toasts.length ? 1400 : 2600); }
 
+// ---- a boss raid with friends ----
+const raidLook = { key: "", v: null };
+function hallView() {  // the boss for this party, and everyone in it
+  const r = raids.r, p = [[r.seat, S.name || "You", r.c], ...raids.here.filter(o => o.s !== r.seat).map(o => [o.s, o.n, o.c])], key = JSON.stringify([r.run.b, p]);
+  if (key === raidLook.key) return raidLook.v;
+  const one = m => raids.see({ d: 1, b: r.run.b, p: [m], h: "" }, 0), who = p.map(m => ({ s: m[0], n: m[1], raw: m, v: one(m) })).filter(m => m.v).sort((a, b) => a.s - b.s).slice(0, 4);
+  raidLook.key = key; const all = who.length && raids.see({ d: 1, b: r.run.b, p: who.map(m => m.raw), h: "" }, 0);
+  return raidLook.v = { boss: all ? all.boss : null, who: who.map(m => ({ s: m.s, n: m.n, c: m.v.party[0] })) };
+}
+const callable = () => S.friends.filter(f => f.dev === "phone");
+function hallPage() {
+  const r = raids.r, v = hallView(), b = v.boss, off = raids.bad > 2, inn = new Set(v.who.map(m => m.n)), rest = r.host ? callable().filter(f => !inn.has(f.n)) : [];
+  if (!b) return `<div class="page"><h1>Boss raid</h1><p>One moment.</p><button data-act="raidleave" style="margin-top:14px">Leave</button></div>`;
+  return `<div class="page hall"><div class="boss"><img alt="" src="${pic(b.skin, 3)}"><div><h1>${esc(b.n)}</h1><p>Level ${b.lv} boss, <span class="${EL[b.el]}">${EL[b.el]}</span></p><p class="small dim">Beat it together and everyone gets one of its kind, and XP.</p></div></div>
+  <h2>In the party</h2>${v.who.map(m => `<div class="item">${img(m.c)}<span class="grow"><b>${m.s === r.seat ? "You" : esc(m.n)}</b>${esc(m.c.n)}, level ${m.c.lv}</span></div>`).join("")}
+  <p role="status" style="margin-top:10px">${off ? "Can't reach the internet right now. Still trying." : r.host ? r.want ? "Here we go." : v.who.length < 2 ? "Waiting for a friend to join." : v.who.length < 4 ? "Ready when you are. There's room for more." : "That's a full party." : `Waiting for ${esc(r.by || "your friend")} to start.`}</p>
+  ${r.host ? `<button class="main" data-act="raidgo" style="margin-top:10px;width:100%"${v.who.length < 2 || r.want ? " disabled" : ""}>Fight the boss</button>` : ""}
+  ${rest.length ? `<h2>Called</h2>${rest.map(f => `<p>${esc(f.n)}: ${f.on ? "asked to join" : "not in the app right now"}</p>`).join("")}${navigator.share ? `<button data-act="raidtext" style="margin-top:10px;width:100%">Text them</button>` : `<p class="small dim">Let them know, and they'll be asked as soon as they open the app.</p>`}` : ""}
+  <button class="quiet" data-act="raidleave" style="margin-top:14px">${r.host ? "Call it off" : "Leave"}</button></div>`;
+}
+const rx = { k: -1, i: 0, cue: "", hp: null, say: "", end: false };
+function raidPage() {
+  const v = raids.show ? raids.show.v : raids.view, p = raids.prize;
+  if (!v) return "";
+  const n = v.party.length, hp = rx.hp && raids.show ? rx.hp : raids.view.hp, max = v.max, me = raids.me, busy = !!raids.show, mine = raids.picked(me), en = raids.view.en, run = raids.r.run;
+  const bar = (i, cls = "") => `<div class="bar ${cls}" style="--c:var(--${hp[i] * 4 < max[i] ? "bad" : "green"})" role="meter" aria-label="${esc(i === n ? v.boss.n : run.p[i][1])}'s health" aria-valuenow="${hp[i]}" aria-valuemin="0" aria-valuemax="${max[i]}"><i style="width:${Math.round(100 * hp[i] / max[i])}%"></i></div>`;
+  const pips = i => `<div class="pips" aria-label="Energy ${en[i]} of 3">${[0, 1, 2].map(q => `<i${q < en[i] ? ' class="on"' : ""}></i>`).join("")}</div>`;
+  const party = `<div class="party">${v.party.map((c, i) => `<div class="${hp[i] <= 0 ? "out" : ""}${i === me ? " me" : ""}"><b>${i === me ? "You" : esc(run.p[i][1])}</b>${bar(i)}<span>${hp[i] <= 0 ? "Out" : p || busy ? "&nbsp;" : i !== me && raids.gone(run.p[i][0]) ? "Away" : raids.picked(i) ? "Ready" : "Picking"}</span></div>`).join("")}</div>`;
+  let t, b;
+  if (p) {
+    const what = { 3: `One of its kind joined your team!`, 4: `One of its kind is in your box.`, 5: "Your team and box were full, so yours wandered off.", 1: "" }[p.what] || "";
+    t = p.won ? `You beat ${esc(v.boss.n)}!` : `${esc(v.boss.n)} won this time.`;
+    b = `<p>${what} ${p.xp ? `+${p.xp} XP.` : ""}</p><button class="main" data-act="raiddone">Done</button>`;
+  } else {
+    const out = raids.view.hp[me] <= 0, stomp = (raids.view.round + 1) % 4 === 0, wait = run.p.filter((m, i) => raids.view.hp[i] > 0 && !raids.picked(i) && !raids.gone(m[0])).map(m => esc(m[1]));
+    t = busy ? rx.say || "" : out ? "You're out. The others are still fighting." : mine ? wait.length ? `Waiting for ${wait.slice(0, 2).join(" and ")}` : "Here it comes" : `${stomp ? "It's about to stomp on everyone!" : `Round ${raids.view.round + 1}. Pick a move`} ${raids.left} s`;
+    const d = busy || mine || out ? " disabled" : "";
+    b = `<div class="row moves"><button data-act="rmove" data-i="1"${d}>Attack<span>A quick hit</span></button><button data-act="rmove" data-i="2"${d}>Guard<span>Half damage</span></button><button data-act="rmove" data-i="3"${d || (en[me] < 2 ? " disabled" : "")}>Special<span>Uses 2 energy</span></button></div>`;
+  }
+  return `<div class="head bosshead"><div class="wide"><div class="row"><h2>${esc(v.boss.n)}</h2>${p ? "" : `<button class="quiet" data-act="raidleave">Leave</button>`}</div><p>Level ${v.boss.lv} boss <span class="${EL[v.boss.el]}">${EL[v.boss.el]}</span></p>${bar(n)}${pips(n)}</div></div><div class="soil low">${party}<div class="tellrow"><p class="tell" role="status">${raids.bad > 2 ? "Reconnecting" : t}</p>${p ? "" : pips(me)}</div>${b}</div>`;
+}
+const SPOT = [[.13, 14], [.34, 6], [.05, -20], [.27, -26]];
+function raidDraw(t, by) {
+  raids.tick(eng.now());
+  if (!raids.view) return;
+  const show = raids.show, v = show ? show.v : raids.view, was = raids.view, n = v.party.length, W = stage.width, dtAll = show ? eng.now() - show.at : 0;
+  let a = null, dt = 0, end = false;
+  if (show) {
+    if (rx.k !== show.k) { rx.k = show.k; rx.cue = ""; rx.say = ""; }
+    const i = Math.floor(dtAll / SHOW); dt = dtAll % SHOW;
+    if (i < v.acts.length) a = v.acts[i]; else end = true;
+    const hp = [...was.hp], landed = a && dt > 330, upto = i + (landed ? 1 : 0);  // everyone's health, as far as we've got
+    v.acts.slice(0, upto).forEach(q => { if (q.to < 0) for (let k = 0; k < n; k++) hp[k] = v.hp[k]; else if (q.m !== 2) hp[q.to] = Math.max(0, hp[q.to] - q.dmg); });
+    rx.hp = end ? v.hp : hp;
+    const cue = show.k + "," + i + (landed ? "b" : "a");
+    if (cue !== rx.cue) {
+      rx.cue = cue;
+      if (a) {
+        const c = a.by === n ? v.boss : v.party[a.by], who = a.by === n ? esc(v.boss.n) : a.by === raids.me ? esc(c.n) : `${esc(raids.r.run.p[a.by][1])}'s ${esc(c.n)}`, at1 = a.to >= 0 && a.to < n ? (a.to === raids.me ? " at you" : ` at ${esc(raids.r.run.p[a.to][1])}`) : "";
+        if (!landed) { snd.fx(a.m === 2 ? "guard" : a.m === 3 ? "special" : "attack", c.el); rx.say = a.m === 4 ? `${who} stomps on everyone!` : a.m === 2 ? `${who} guards.` : `${who} ${a.m === 3 ? "goes all out" : "strikes"}${at1}.`; }
+        else if (a.m !== 2) { snd.fx(a.f & 1 ? "miss" : a.f & 16 ? "guard" : a.m >= 3 || a.f & 4 ? "strong" : a.f & 8 ? "weak" : "hit"); rx.say += a.f & 1 ? " It missed!" : ` ${a.dmg} damage${a.f & 2 ? ", a perfect hit" : ""}${a.f & 4 ? ", super strong" : a.f & 8 ? ", not very strong" : ""}${a.f & 16 ? ", blocked" : ""}.`; }
+      } else if (end && v.over) snd.fx("faint");
+      render();
+    }
+  } else { if (rx.k >= 0 && rx.k !== raids.shown - 1) rx.k = -1; rx.hp = null; }
+  const hp = show ? rx.hp : was.hp;
+  const one = (c, k, cx, y, size, dir) => {
+    let pose = 1, pt = t + k * 900, burst = -1; const mineNow = a && a.by === k, hit = a && dt > 330 && a.m !== 2 && (a.to === k || (a.to < 0 && k < n && was.hp[k] > 0));
+    if (mineNow && a.m !== 2) { pose = 4; pt = Math.min(dt, 639); }
+    if (hit) { const u = dt - 330; if (a.f & 1) { if (u < 460) { pose = 6; pt = u; } } else if (u < 520) { pose = 5; pt = u; if (a.m === 3) burst = (a.by === n ? v.boss : v.party[a.by]).el; } }
+    if (hp[k] <= 0 && !hit) { pose = 7; pt = rx["down" + k] ? t - rx["down" + k] : (rx["down" + k] = t, 0); if (pt > 2600) return; } else if (hp[k] > 0) rx["down" + k] = 0;
+    if (calm.matches && pose === 1) pt = 1500;
+    put1(x.draw(c.skin, k === n ? 3 : c.st, pose, pt, size, 0, dir, 0, burst), cx, y);
+  };
+  const far = Math.max(-30, 60 - by);  // (little room above the ground: nobody's head goes off the top)
+  one(v.boss, n, W * .71, by + 2, 136, -1);
+  [2, 3, 1, 0].forEach(k => { if (k < n) one(v.party[k], k, W * SPOT[k][0] + 12, by + Math.max(SPOT[k][1], far), 60, 1); });
+}
+const PRIZE = 12, ASIDE = new Set(), LATE = new Set(); let peeking = false;
+const canRaid = () => { const c = callable(), w = x.raid_rest(); return !c.length ? "A raid takes at least one friend who has the phone app too." : line.state === "off" ? "You need the internet for a raid." : w ? `The next boss turns up in ${w > 60 ? Math.ceil(w / 60) + " minutes" : "a minute"}.` : ""; };
+function findBoss() {
+  const no = canRaid(); if (no) { say("Boss raid", no); return; }
+  if (!x.raid_free() || raids.r) return;
+  const go = i => { raids.find(i); talk = null; snd.fx("meet"); };
+  if (S.team.length) pickOne("Who fights the boss?", true, go); else go(-1);
+}
+async function answerCall(i) {  // a friend's found one: look, and ask
+  const f = S.friends[i], id = f && f.raid; if (!id || peeking || raids.r) return;
+  peeking = true; let v; try { v = await raids.peek(i, id); } finally { peeking = false; }
+  if (v === null) { setTimeout(() => ASIDE.delete(id), 4000); return; }
+  if (v === "late") { LATE.add(id); return; }
+  if (raids.r || !x.raid_free() || talk || ask || picker || S.with) { ASIDE.delete(id); return; }
+  const b = raids.see({ d: 1, b: v.b, p: [[0, "", eng.str(x.raid_card(-1))]], h: "" }, 0); if (!b) return;
+  const join = k => { raids.join(v, f.n, k); ASIDE.add(id); snd.fx("tap"); };
+  snd.fx("meet"); talk = { name: `${esc(f.n)} found a boss!`, pic: img(b.boss), say: `${esc(b.boss.n)}, ${kind(b.boss).toLowerCase()}. Go and fight it together?`, no: "Not now", more: [["Join in", () => { if (S.team.length) pickOne("Who fights the boss?", true, join); else join(-1); }, 1]] };
+  render();
+}
+function raidCalls() {
+  if (!raids || raids.r || peeking || talk || ask || picker || S.with || S.fight || S.wild || S.egg || S.link || document.hidden || !line.ticket || (games && games.on) || (world && world.fish)) return;
+  const f = S.friends.find(f => f.raid && !ASIDE.has(f.raid) && !LATE.has(f.raid)); if (f) { ASIDE.add(f.raid); answerCall(f.i); }
+}
+function startRaids() {
+  raids = new Raids(line, { name: () => S.name, keep: o => { if (o) keep.set("clRaid", JSON.stringify(o)); else try { localStorage.removeItem("clRaid"); } catch (e) {} },
+    ended: w => { talk = null; say("Boss raid", { off: "The raid was called off.", late: "The raid started without you.", full: "The party's already full.", long: "Nobody came in time, and the boss wandered off." }[w]); render(); },
+    got: p => { S = eng.state(); snd.fx(p.won ? "win" : "lose"); if (p.won && p.xp && world) earn(PRIZE); render(); } });
+  try { raids.back(JSON.parse(keep.get("clRaid"))); } catch (e) {}
+}
+
 // ---- the landscape and who's standing in it ----
 const scene = $("scene"), stage = $("stage");
 const SOFT = { willReadFrequently: true };  // drawn by the processor, there and then, and not put off
 // iPhones may copy a canvas later than they're asked to: with one canvas for everybody, the second critter's picture
-// was already in it by the time the first one was copied. So they take turns with four, and nobody's is reused within a frame.
-const actors = [0, 1, 2, 3].map(() => { const c = document.createElement("canvas"); c.width = c.height = 192; return c; }); let turn4 = 0;
+// was already in it by the time the first one was copied. So they take turns with eight, and nobody's is reused within a frame.
+const actors = [0, 1, 2, 3, 4, 5, 6, 7].map(() => { const c = document.createElement("canvas"); c.width = c.height = 192; return c; }); let turn4 = 0;
 const safeBottom = () => tabs.hidden ? parseFloat(getComputedStyle(tabs).paddingBottom) || 0 : 0;
 const at = { lay: "", W: 0, H: 0, ground: 0, key: "", stars: [] };
 function layout() {
   const r = $("app").getBoundingClientRect();
   const probe = tabs.hidden ? 60 : tabs.offsetHeight || 60;
   at.W = r.width; at.H = r.height;
-  const m = mode(), low = { install: 306, lock: restoring ? 290 : 322, egg: 190, fight: 190, wild: 190 }[m];  // how much soil the controls need
+  const m = mode(), low = { install: 306, lock: restoring ? 290 : 322, egg: 190, fight: 190, raid: 246, wild: 190 }[m];  // how much soil the controls need
   at.lay = m + restoring;
   at.ground = Math.round((r.height - (low ? low + safeBottom() : probe + 176) - 68) / 4) * 4;
   scene.width = Math.ceil(r.width / 4); scene.height = Math.ceil(r.height / 4);
@@ -288,7 +401,7 @@ function layout() {
 }
 const fx = { turn: -1, acts: null, i: 0, from: 0, hp: null, say: "" };
 function put1(p, cx, bottom) {  // the creature the core just drew, standing here (in stage pixels)
-  const actor = actors[turn4 = (turn4 + 1) % 4];
+  const actor = actors[turn4 = (turn4 + 1) % 8];
   actor.getContext("2d", SOFT).putImageData(new ImageData(new Uint8ClampedArray(eng.picture(p)), 192, 192), 0, 0);
   stage.getContext("2d", SOFT).drawImage(actor, Math.round(cx - 96), Math.round(bottom - 176));
 }
@@ -333,7 +446,7 @@ let drawn = 0;
 function frame(t) {
   requestAnimationFrame(frame);
   if (!S || document.hidden) return;
-  const m = mode(), on = ["install", "lock", "egg", "home", "fight", "wild"].includes(m);
+  const m = mode(), on = ["install", "lock", "egg", "home", "fight", "raid", "wild"].includes(m);
   if (m === "world" && world && at.W) {
     if (at.lay !== m + restoring) { layout(); render(); }
     if (!talk && !S.with && !$("wipe") && over.hidden) world.tick(t); else world.last = t;
@@ -347,7 +460,7 @@ function frame(t) {
     return;
   }
   stage.style.visibility = scene.style.visibility = on ? "" : "hidden";
-  if (!on || t - drawn < (calm.matches && m !== "fight" ? 500 : 45)) return;
+  if (!on || t - drawn < (calm.matches && m !== "fight" && m !== "raid" ? 500 : 45)) return;
   drawn = t;
   if (at.lay !== m + restoring) { layout(); render(); }
   const biome = S.place ? S.place.biome : 0, min = S.place && S.place.zone === 18 ? 30 : +(debug.get("min") || S.min), bi = +(debug.get("biome") || biome), key = [bi, Math.floor(min / 10), at.W, at.H].join();
@@ -363,6 +476,7 @@ function frame(t) {
   if (S.event === 2 && !calm.matches) { g.fillStyle = "rgba(255,255,255,.85)"; for (let i = 0; i < 26; i++) { const sy = (t / (45 + i % 5 * 9) + i * 37) % (at.ground / 2 + 10); g.fillRect(Math.round((i * 53 + 8 * Math.sin(t / 900 + i)) % W), Math.round(sy), 2, 2); } }
   if (m === "install" || m === "lock" || m === "egg") { const w = wobble && t - wobble < 420 ? Math.round(5 * Math.sin((t - wobble) / 38) * (1 - (t - wobble) / 420)) : 0; put1(x.draw_egg(S.dna, S.taps, w), W / 2, by + 6); return; }
   if (m === "fight") { fightDraw(t, by); return; }
+  if (m === "raid") { raidDraw(t, by); return; }
   const c = S.lead, w = S.wild;
   if (m === "wild") { put1(x.draw(c.skin, c.st, 1, calm.matches ? 1500 : t, 96, 0, 1, 0, -1), W * .26, by + 8); put1(x.draw(w.c.skin, w.c.st, 1, calm.matches ? 1500 : t + 900, 96, 0, -1, 0, -1), W * .74, by + 1); return; }
   const ev = x.evolving(), eat = x.eating();
@@ -375,7 +489,7 @@ function frame(t) {
 }
 let wobble = 0, hop = 0, touched = 0;
 const debug = new URLSearchParams(location.hostname === "localhost" ? location.hash.slice(1) : "");  // for tests only
-if (location.hostname === "localhost") window.test = { get world() { return world; }, get games() { return games; }, get S() { return S; }, pad, get x() { return x; }, snd, put: (x1, y1) => { world.s.x = x1; world.s.y = y1; world.settle(); world.look(); } };
+if (location.hostname === "localhost") window.test = { get world() { return world; }, get games() { return games; }, get raids() { return raids; }, get S() { return S; }, pad, get x() { return x; }, snd, put: (x1, y1) => { world.s.x = x1; world.s.y = y1; world.settle(); world.look(); } };
 
 // ---- out in the world ----
 const walkPic = document.createElement("canvas"); walkPic.width = walkPic.height = 192;
@@ -598,7 +712,7 @@ function meetSomeone(a) {
   if (a.kind === "chest") { openChest(a.q); return; }
   if (a.kind === "friend") { tab = "friends"; friend = a.f.friend; return; }
   if (a.kind === "sign") { say("A signpost", `This road goes to the ${LANDS[a.land]}.`); return; }
-  if (a.kind === "fire") { say("The campfire", `${esc(S.lead.n)} stretches out and stares into it. Friends who are online gather here.`); return; }
+  if (a.kind === "fire") { say("The campfire", `${esc(S.lead.n)} stretches out and stares into it. Friends who are online gather here.`, "Call a boss raid", "Leave it", () => findBoss()); return; }
   if (a.kind === "stone") { say(`The ${LANDS[a.land]} stone`, world.s.lit >> a.land & 1 ? "It's warm, and it hums very quietly." : "It's cold and dark, with a ring and three dots carved into it. The keeper beside it is watching you."); return; }
   if (a.kind === "gate") {
     const n = [0, 1, 2, 3, 4, 5].filter(i => world.s.lit >> i & 1).length;
@@ -695,7 +809,7 @@ function mailPage() {
   <button class="main" data-act="close">Close</button>`);
 }
 function visitors() {  // tell me who's been, when there's a quiet moment
-  if (!came.length || talk || ask || S.wild || mode() !== "world" || world.fish) return;
+  if (!came.length || (raids && raids.r) || talk || ask || S.wild || mode() !== "world" || world.fish) return;
   const got = {}; for (const g of came) if (g.k) got[g.k] = (got[g.k] || 0) + g.c;
   snd.fx("chest"); talk = { name: "At your mailbox", say: came.slice(0, 6).map(g => g.k ? `<b>${esc(g.by)}</b> came by and left ${nice(g.k, g.c)}.${g.note ? ` "${esc(g.note)}"` : ""}` : `<b>${esc(g.by)}</b> stopped by to see your yard.`).join("<br>") + (came.length > 6 ? `<br>And ${came.length - 6} more: it's all in the guest book.` : ""), got: Object.keys(got).length ? got : null, no: "How nice" };
   came = []; render();
@@ -826,6 +940,9 @@ const acts = {
   close() { ask = null; }, sure() { ask.sure = true; },
   lead(i) { x.lead(+i); ask = null; toast(`${now().lead.n} is out with you now`); }, tobox(i) { if (S.box >= 60) toast("Your box is full"); x.to_box(+i); ask = null; }, toteam(i) { x.to_team(+i); ask = null; }, letgo(i) { x.let_go(+i); ask = null; },
   friend(i) { friend = +i; note = ""; },
+  raid() { findBoss(); }, raidjoin(i) { answerCall(+i); }, raidgo() { if (!raids.start()) toast("Wait for a friend to join"); else snd.fx("special"); }, rmove(i) { snd.fx("tap"); raids.move(+i); }, raiddone() { raids.end(); },
+  raidleave() { if (raids.lobby) { raids.leave(); return; } talk = { name: "Leave the raid?", say: "The others go on without you, and you don't get a prize.", no: "Stay", more: [["Leave", () => raids.leave()]] }; },
+  raidtext() { navigator.share({ text: `I found a boss in Critterlink! Open the app and join me: ${location.href.split("#")[0]}` }).catch(() => {}); },
   battle() { pickOne("Who goes?", true, i => { if (!x.ask_battle(friend, i)) toast("Not right now"); }); },
   trade() { pickOne("Who would you give?", false, i => { ask = { give: i }; }); },
   pick(i) { const p = picker; picker = null; p.go(+i); },
@@ -867,8 +984,9 @@ function beat() {
   x.tick();
   line.turn(eng.now());
   render();
+  if (raids) { raids.tick(eng.now()); raids.turn(eng.now(), S.friends); raidCalls(); }
   if (camps && world && !document.hidden) { camps.turn(eng.now(), S.friends, world.s.camp); visitors(); }
-  if (newer && !talk && !ask && !picker && !S.fight && !S.with && !S.wild && !S.link && !(games && games.on) && !(world && world.fish) && !S.egg) { newer = false; talk = { name: "There's a new version", say: "It's ready to go. Your critters stay just as they are.", no: "Later", more: [["Open it now", () => { x.tick(); if (world) keepWorld(); location.reload(); }, 1]] }; render(); }
+  if (newer && !(raids && raids.r) && !talk && !ask && !picker && !S.fight && !S.with && !S.wild && !S.link && !(games && games.on) && !(world && world.fish) && !S.egg) { newer = false; talk = { name: "There's a new version", say: "It's ready to go. Your critters stay just as they are.", no: "Later", more: [["Open it now", () => { x.tick(); if (world) keepWorld(); location.reload(); }, 1]] }; render(); }
   if (S.link === 4 || S.link === 5) { note = LINKSAY[S.link]; toast(note); }
   if (!S.link && note === LINKSAY[1]) note = "";
   if (line.state === "locked" && line.ticket) { line.ticket = ""; line.state = "idle"; saves.s.removeItem("cl.ticket"); lockSay = "Please unlock the app again."; }
@@ -885,6 +1003,7 @@ async function main() {
   fetch("../board.txt", { cache: "no-cache" }).then(r => r.ok ? r.text() : "").then(t => { t = t.trim(); if (/^https:\/\//.test(t) || debug.get("server")) { line.server = debug.get("server") || t; keep.set("clServer", line.server); } }).catch(() => {});
   S = eng.state();
   if (!S.egg) startWorld();
+  startRaids();
   layout(); render(); layout();
   addEventListener("resize", () => { if (document.activeElement?.tagName !== "INPUT") layout(); });
   setInterval(beat, 250);

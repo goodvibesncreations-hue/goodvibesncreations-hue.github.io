@@ -2,10 +2,10 @@
 // The server only keeps it: the boxes' names and the seals come from what the two of you share (camp_key in core.cpp).
 import { ITEMS, OUTFITS } from "./jobs.js";
 const enc = new TextEncoder(), dec = new TextDecoder();
-const b64 = u8 => btoa(String.fromCharCode(...u8)), un64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
-const hex = u8 => [...u8].map(x => x.toString(16).padStart(2, "0")).join("");
-const sha = async (raw, what) => { const w = enc.encode(what), u = new Uint8Array(32 + w.length); u.set(raw); u.set(w, 32); return new Uint8Array(await crypto.subtle.digest("SHA-256", u)); };
-const text = (v, n) => typeof v === "string" ? v.replace(/[\x00-\x1f\x7f]/g, " ").trim().slice(0, n) : "", int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+export const b64 = u8 => btoa(String.fromCharCode(...u8)), un64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+export const hex = u8 => [...u8].map(x => x.toString(16).padStart(2, "0")).join("");
+export const sha = async (raw, what) => { const w = enc.encode(what), u = new Uint8Array(32 + w.length); u.set(raw); u.set(w, 32); return new Uint8Array(await crypto.subtle.digest("SHA-256", u)); };
+export const text = (v, n) => typeof v === "string" ? v.replace(/[\x00-\x1f\x7f]/g, " ").trim().slice(0, n) : "", int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 export const GIFTS = 3;  // to one friend in a day
 // What a friend sent is only ever these things, whatever they sent.
 export function cleanCamp(c, looks) {
