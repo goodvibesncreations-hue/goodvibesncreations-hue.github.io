@@ -1,5 +1,6 @@
 import { Engine, Saves, Line, Backup } from "./engine.js";
 import { paint } from "./scene.js";
+import { Sound } from "./sound.js";
 import { World, person, LANDS, LOOKS } from "./world.js";
 
 const $ = id => document.getElementById(id), view = $("view"), over = $("over"), tabs = $("tabs");
@@ -135,6 +136,8 @@ function morePage() {
   <div class="row" style="margin-top:8px">${ask === "code" ? `<button data-act="copy" data-i="${backup.code()}">Copy it</button>` : `<button data-act="showcode">Show my code</button>`}<button data-act="backup">Back up now</button></div>
   <p class="small dim" role="status" style="margin-top:8px">${note ? esc(note) : at ? "Last backup " + ago((Date.now() - at) / 1000) + ". It also happens by itself." : "Not backed up yet."}</p>
   <h2>Your look</h2><div class="looks">${LOOKS.map((l, i) => `<button data-act="wear" data-i="${i}" aria-pressed="${world.s.look === i}" aria-label="Look ${i + 1}"><img alt="" src="${lookPic(i)}"></button>`).join("")}</div>
+  <h2>Sound</h2>${[["clMusic", "Music", 2], ["clNoise", "Sounds", 2]].map(([k, t, d]) => `<div class="row" style="align-items:center;margin-top:8px" role="group" aria-label="${t}"><span style="flex:1.2">${t}</span>${["Off", "Low", "On"].map((n, i) => `<button data-act="loud" data-i="${k},${i}" class="${lvl(k, d) === i ? "main" : ""}" aria-pressed="${lvl(k, d) === i}" aria-label="${t} ${n}">${n}</button>`).join("")}</div>`).join("")}
+  <p class="small dim" style="margin-top:8px">${apple ? "Hear nothing? Turn off silent mode on your iPhone, then turn the volume up." : "Hear nothing? Turn up your phone's media volume."}</p>
   <h2>Record</h2><p>${S.wins} won and ${S.losses} lost against friends. ${S.tier[0] + S.tier.slice(1).toLowerCase()} rank, ${S.rank} points.</p>
   ${installer ? `<button class="main" data-act="install" style="margin-top:20px;width:100%">Add to Home Screen</button>` : ""}
   <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
@@ -175,6 +178,30 @@ function overlay() {
 }
 
 // ---- drawing pages: only what changed, and never under a finger ----
+// ---- sound: which tune goes with what's on the screen ----
+const LOUD = [0, .3, .65], lvl = (k, d) => { const v = keep.get(k); return v === null ? d : +v; };
+const snd = new Sound({ music: LOUD[lvl("clMusic", 2)], noise: LOUD[lvl("clNoise", 2)] / .65 * .8 });
+const TUNES = ["meadow", "lake", "ember", "woods", "city", "deep"];
+let heard = { with: 0, unread: 0, link: 0 };
+function tune(m) {
+  if (m === "install" || m === "lock" || m === "egg" || !world) return "egg";
+  if (m === "wild") return "battle";
+  if (m === "fight") return S.fight.step === 3 ? null : duel && duel.keeper !== undefined ? "keeper" : "battle";
+  if (world.s.far) return "far";
+  return Math.hypot(world.s.x - 60, world.s.y - 50) < 11 ? "village" : TUNES[S.place ? S.place.biome : 0];
+}
+function listen(m) {  // after every look at the game
+  snd.night = !!S.night;
+  if (!$("wipe")) snd.want = tune(m);
+  const w = S.with ? S.with.stage : 0;
+  if (w !== heard.with) { if (w === 2 || w === 4) snd.fx("meet"); if (w === 8) snd.fx(S.with.ok ? "join" : "no"); heard.with = w; }
+  if (S.unread > heard.unread) snd.fx("msg");
+  heard.unread = S.unread;
+  if (S.link !== heard.link) { if (S.link === 6 || S.link === 2) snd.fx("msg"); heard.link = S.link; }
+  for (const n of S.news) snd.fx(/evolved/.test(n) ? "evolve" : /is now level/.test(n) ? "level" : /Somewhere new|linked!|new find/.test(n) ? "join" : "");
+}
+setInterval(() => snd.beat(), 120);
+for (const k of ["pointerdown", "pointerup", "keydown"]) document.addEventListener(k, () => snd.tap(), true);
 const ICON = { world: "M3 5h6v2h6V5h6v14h-6v-2H9v2H3zM5 7v10h2V7zM11 9v6h2V9zM17 7v10h2V7z", home: "M4 11h2V9h2V7h2V5h4v2h2v2h2v2h2v9h-7v-6h-2v6H4z", critters: "M9 11h6v2h2v2h1v4h-3v1H9v-1H6v-4h1v-2h2zM4 9h3v4H4zM17 9h3v4h-3zM8 4h3v5H8zM13 4h3v5h-3z", friends: "M6 5h5v5H6zM14 7h4v4h-4zM4 12h9v7H4zM14 13h6v6h-6z", more: "M4 5h16v3H4zM4 11h16v3H4zM4 17h16v3H4z" };
 let last = {}, held = false, holdTimer = 0;
 function put(el, k, html) { if (last[k] === html) return false; last[k] = html; const f = el.contains(document.activeElement) ? document.activeElement : null, key = f && f.dataset.act ? `[data-act="${f.dataset.act}"]${f.dataset.i !== undefined ? `[data-i="${f.dataset.i}"]` : ""}` : null; el.innerHTML = html; if (key) el.querySelector(key)?.focus({ preventScroll: true }); return true; }
@@ -187,6 +214,9 @@ function render() {
   if (friend >= 0 && !S.friends[friend]) friend = -1;
   if (world) { const on = S.friends.filter(f => f.on), k = on.map(f => f.i + (f.c ? "," + f.c.skin + f.c.st : "")).join(); if (k !== render.on) { render.on = k; world.setFriends(on.map(f => ({ friend: f.i, name: f.n, c: f.c }))); } }
   const m = mode(), key = m + seg + friend;
+  listen(m);
+  if (m === "fight" && S.fight.step === 3 && !fx.done) { fx.done = true; if (!S.fight.lost) snd.fx(S.fight.won ? "win" : "lose"); }
+  if (m !== "fight") fx.done = false;
   if (held) return;
   const typing = document.activeElement?.tagName === "INPUT" && view.contains(document.activeElement) && key === pageKey;
   view.className = ["install", "lock", "egg", "home", "fight", "wild", "world"].includes(m) ? "scene" : "";
@@ -252,7 +282,15 @@ function fightDraw(t, by) {
   }
   const before = fx.i > 0 && fx.acts ? fx.acts[Math.min(fx.i, fx.acts.length) - 1].hp : null;
   if (fx.acts) {
-    const landed = a && dt > 330;
+    const landed = a && dt > 330, cue = fx.turn + "," + fx.i + (landed ? "b" : "a");
+    if (a && cue !== fx.cue) {
+      fx.cue = cue;
+      const el = (a.by ? f.them : f.me).el;
+      if (!landed) snd.fx(a.m === 3 ? "special" : "attack", el);
+      else snd.fx(a.f & 1 ? "miss" : a.f & 16 ? "guard" : a.f & 4 || a.m === 3 ? "strong" : a.f & 8 ? "weak" : "hit");
+    }
+    if (!fx.acts.length && fx.cue !== fx.turn) { fx.cue = fx.turn; snd.fx("guard"); }
+    if (end && f.over && fx.cue !== "end" + fx.turn) { fx.cue = "end" + fx.turn; snd.fx("faint"); }
     fx.hp = landed ? a.hp : before || startHp;
     if (a) {
       const who = a.by ? f.them : f.me, d = a.f & 1 ? " It missed!" : ` ${a.dmg}${a.f & 2 ? ", a perfect hit" : ""}${a.f & 4 ? ", super strong" : a.f & 8 ? ", not very strong" : ""}${a.f & 16 ? ", blocked" : ""}.`;
@@ -314,7 +352,7 @@ function frame(t) {
 }
 let wobble = 0, hop = 0, touched = 0;
 const debug = new URLSearchParams(location.hostname === "localhost" ? location.hash.slice(1) : "");  // for tests only
-if (location.hostname === "localhost") window.test = { get world() { return world; }, get S() { return S; }, pad, get x() { return x; }, put: (x1, y1) => { world.s.x = x1; world.s.y = y1; world.settle(); world.look(); } };
+if (location.hostname === "localhost") window.test = { get world() { return world; }, get S() { return S; }, pad, get x() { return x; }, snd, put: (x1, y1) => { world.s.x = x1; world.s.y = y1; world.settle(); world.look(); } };
 
 // ---- out in the world ----
 const walkPic = document.createElement("canvas"); walkPic.width = walkPic.height = 192;
@@ -342,7 +380,9 @@ function startWorld() {
     save: keepWorld,
     zone: z => x.arrive(z),
     fresh: p => world.s.beat[p.id] !== today(),
-    meet: () => wipe(() => { x.meet(); }),
+    meet: () => { snd.fx("meet"); snd.want = "battle"; wipe(() => { x.meet(); }); },
+    step: t => snd.fx(t === 2 ? "brush" : "step", t === 1),
+    rustle: () => snd.fx("rustle"),
   }, old);
   world.look();
   if (!old) { keepWorld(); say("The Reach", `${S.lead.lv < 2 && !S.team.length ? `${esc(S.lead.n)} climbs out of the egg and onto your boot, as if you'd both agreed on this already.` : `${esc(S.lead.n)} has been restless for days. Now you know why: there's a whole country out here.`}<br><br>You're at a campfire where six roads meet. The old man beside it looks like he's been expecting you.`, "", "Look around"); }
@@ -356,10 +396,11 @@ function wipe(then) {
 function fightWith(p) {
   const n = [0, 1, 2, 3, 4, 5].filter(i => world.s.lit >> i & 1).length, kept = p.keeper !== undefined;
   let seed = 7; for (const c of p.id) seed = Math.imul(seed, 31) + c.charCodeAt(0) | 0;
-  const go = i => wipe(() => { if (x.duel(i, seed >>> 0, kept ? 1 + (n >> 1) : p.at[1] > .6 ? 1 : 0)) duel = p; });
+  const go = i => { snd.fx("meet"); snd.want = kept ? "keeper" : "battle"; wipe(() => { if (x.duel(i, seed >>> 0, kept ? 1 + (n >> 1) : p.at[1] > .6 ? 1 : 0)) duel = p; }); };
   if (S.team.length) pickOne("Who goes?", true, go); else go(-1);
 }
 function meetSomeone(a) {
+  snd.fx("talk", a.f ? a.f.name.charCodeAt(0) + a.f.name.length : 3);
   world.want = null;
   if (a.kind === "friend") { tab = "friends"; friend = a.f.friend; return; }
   if (a.kind === "sign") { say("A signpost", `This road goes to the ${LANDS[a.land]}.`); return; }
@@ -367,8 +408,8 @@ function meetSomeone(a) {
   if (a.kind === "stone") { say(`The ${LANDS[a.land]} stone`, world.s.lit >> a.land & 1 ? "It's warm, and it hums very quietly." : "It's cold and dark, with a ring and three dots carved into it. The keeper beside it is watching you."); return; }
   if (a.kind === "gate") {
     const n = [0, 1, 2, 3, 4, 5].filter(i => world.s.lit >> i & 1).length;
-    if (world.s.far) say("The arch", "You can see the village fire through it.", "Go back", "Stay", () => wipe(() => world.go(0)));
-    else if (n === 6) say("The arch", "There are stars inside it, and none of them are yours.", "Step through", "Not yet", () => wipe(() => world.go(1)));
+    if (world.s.far) say("The arch", "You can see the village fire through it.", "Go back", "Stay", () => { snd.fx("gate"); wipe(() => world.go(0)); });
+    else if (n === 6) say("The arch", "There are stars inside it, and none of them are yours.", "Step through", "Not yet", () => { snd.fx("gate"); wipe(() => world.go(1)); });
     else say("The arch", `Dark stone, with six small hollows along the top. ${n ? n + (n === 1 ? " is" : " are") + " glowing." : "All of them are dark."}`);
     return;
   }
@@ -382,7 +423,7 @@ function afterDuel(won) {
   const p = duel; duel = null;
   if (won) {
     world.s.beat[p.id] = today();
-    if (p.keeper !== undefined && !(world.s.lit >> p.keeper & 1)) { world.s.lit |= 1 << p.keeper; toast(`The ${LANDS[p.keeper]} stone is lit!`); }
+    if (p.keeper !== undefined && !(world.s.lit >> p.keeper & 1)) { world.s.lit |= 1 << p.keeper; setTimeout(() => snd.fx("stone"), 250); toast(`The ${LANDS[p.keeper]} stone is lit!`); }
     keepWorld();
   }
   say(p.name, won ? p.win : p.lose);
@@ -405,6 +446,7 @@ const pickOne = (title, lead, go) => { picker = { title, lead, go }; };
 const LINKSAY = { 1: "Looking for that code", 4: "No such code. Check the letters, or ask for a new one.", 5: "That code has been used, or it's too old." };
 const val = id => $(id)?.value.trim() || "";
 const acts = {
+  loud(v) { const [k, i] = v.split(","); keep.set(k, i); snd.set(k === "clMusic" ? "music" : "noise", k === "clMusic" ? LOUD[+i] : LOUD[+i] / .65 * .8); if (k === "clNoise") snd.fx("join"); },
   here() { keep.set("clHere", "1"); },
   restoreOn() { restoring = true; lockSay = ""; }, restoreOff() { restoring = false; lockSay = ""; },
   async unlock() {
@@ -423,17 +465,17 @@ const acts = {
     if (r === "ok") { gone = true; location.reload(); return; }
     lockSay = { code: "The code has 16 letters and numbers.", none: "No backup matches that code.", wait: "Too many wrong tries. Wait an hour.", net: "Couldn't reach the server. Try again in a minute." }[r];
   },
-  egg() { wobble = performance.now(); navigator.vibrate?.(20); if (x.egg_tap()) { hop = performance.now(); x.set_name(eng.give(val("nameIn") || S.name)); S = eng.state(); toast(`${S.lead.n} hatched!`); tab = "world"; startWorld(); } },
+  egg() { snd.fx("egg", S.taps); wobble = performance.now(); navigator.vibrate?.(20); if (x.egg_tap()) { hop = performance.now(); x.set_name(eng.give(val("nameIn") || S.name)); S = eng.state(); snd.fx("hatch"); toast(`${S.lead.n} hatched!`); tab = "world"; startWorld(); } },
   name() { const n = val("nameIn"); if (n) { x.set_name(eng.give(n)); toast("Name saved"); document.activeElement?.blur(); } },
   tab(i) { tab = i; friend = -1; note = ""; ask = null; }, seg(i) { seg = i; },
-  feed() { if (!x.feed()) toast(`${S.lead.n} is full`); },
-  play() { if (x.play()) hop = performance.now(); else if (S.food < 5) toast(`${S.lead.n} is too hungry to play`); },
+  feed() { if (x.feed()) snd.fx("eat"); else toast(`${S.lead.n} is full`); },
+  play() { if (x.play()) { hop = performance.now(); snd.fx("play"); } else if (S.food < 5) toast(`${S.lead.n} is too hungry to play`); },
   look() { const a = world.facing(); if (a) meetSomeone(a); },
   map() { talk = { name: "The Reach", say: world.s.far ? "You're somewhere that isn't on it." : "White is you, orange is the campfire. Lit stones are gold. Places you haven't been are dark.", map: true, no: "Close" }; },
   talkyes() { const t = talk; talk = null; t.go(); }, talkno() { talk = null; },
-  keep(i) { x.keep(+i); }, wear(i) { world.s.look = +i; keepWorld(); },
+  keep(i) { x.keep(+i); snd.fx(+i ? "join" : "tap"); }, wear(i) { world.s.look = +i; keepWorld(); },
   wfight(i) { x.wild_fight(+i); }, wpick() { pickOne("Who goes?", true, i => x.wild_fight(i)); }, wleave() { x.wild_leave(); },
-  move(i) { x.move(+i); }, fclose() { const f = S.fight; x.fight_close(); if (f.npc && duel) afterDuel(!!f.won); else duel = null; },
+  move(i) { snd.fx("tap"); x.move(+i); }, fclose() { const f = S.fight; x.fight_close(); if (f.npc && duel) afterDuel(!!f.won); else duel = null; },
   critter(k) { const c = k === "lead" ? S.lead : k[0] === "t" ? S.team[+k.slice(1)] : eng.json("box_json")[+k.slice(1)]; ask = { k, c }; },
   close() { ask = null; }, sure() { ask.sure = true; },
   lead(i) { x.lead(+i); ask = null; toast(`${eng.state().lead.n} is out with you now`); }, tobox(i) { if (S.box >= 60) toast("Your box is full"); x.to_box(+i); ask = null; }, toteam(i) { x.to_team(+i); ask = null; }, letgo(i) { x.let_go(+i); ask = null; },
@@ -458,6 +500,7 @@ document.addEventListener("click", async e => {
   if (!b || b.disabled) return;
   held = false;
   touched = performance.now();
+  if (!["egg", "feed", "play", "look", "talkyes", "loud", "move", "keep", "unlock"].includes(b.dataset.act)) snd.fx("tap");
   await acts[b.dataset.act](b.dataset.i);
   render();
 });
@@ -500,6 +543,7 @@ async function main() {
   requestAnimationFrame(frame);
   document.addEventListener("visibilitychange", () => {
     if (gone) return;
+    snd.hush(document.hidden);
     if (document.hidden) { x.tick(); line.leaving(); if (saves.touched && !S.egg && Date.now() - savedAt > 60000) { savedAt = Date.now(); backup.save(); } if (world) keepWorld(); }
   });
   navigator.storage?.persist?.();

@@ -193,13 +193,13 @@ export class World {
     if (!this.moving && this.want && this.stop <= now) {
       const [dx, dy] = D[this.want], x = this.s.x + dx, y = this.s.y + dy;
       this.s.d = this.want;
-      if (this.walkable(x, y)) { this.tail = [this.tail[2], this.tail[3], this.s.x, this.s.y]; this.from = [this.s.x, this.s.y]; this.s.x = x; this.s.y = y; this.moving = 1; this.foot ^= 1; }
+      if (this.walkable(x, y)) { this.tail = [this.tail[2], this.tail[3], this.s.x, this.s.y]; this.from = [this.s.x, this.s.y]; this.s.x = x; this.s.y = y; this.moving = 1; this.foot ^= 1; if (this.foot || this.tile(x, y) === BRUSH) this.k.step(this.tile(x, y)); }
     }
     // something moves in the brush nearby
     if (now > (this.nextRustle || 0)) {
       this.nextRustle = now + 2200;
       this.rustle = this.rustle.filter(r => r.until > now && Math.hypot(r.x - this.s.x, r.y - this.s.y) < 12);
-      if (this.rustle.length < 2) for (let i = 0; i < 30; i++) { const x = this.s.x + Math.floor(Math.random() * 13) - 6, y = this.s.y + Math.floor(Math.random() * 13) - 6; if (this.tile(x, y) === BRUSH && Math.hypot(x - this.s.x, y - this.s.y) > 2) { this.rustle.push({ x, y, until: now + 16000, s: Math.random() * 999 }); break; } }
+      if (this.rustle.length < 2) for (let i = 0; i < 30; i++) { const x = this.s.x + Math.floor(Math.random() * 13) - 6, y = this.s.y + Math.floor(Math.random() * 13) - 6; if (this.tile(x, y) === BRUSH && Math.hypot(x - this.s.x, y - this.s.y) > 2) { this.rustle.push({ x, y, until: now + 16000, s: Math.random() * 999 }); if (Math.hypot(x - this.s.x, y - this.s.y) < 5) this.k.rustle(); break; } }
     }
   }
   arrived(now) {
