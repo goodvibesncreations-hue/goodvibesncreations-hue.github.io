@@ -32,6 +32,8 @@ export const FISH = {
   carp: F("Moss carp", "Moss carp", 3, 5, [12, 30], 15, 1, "There's a small plant growing on it.", ["#4f9152", "#2d6b3c", 2]),
   eel: F("Glass eel", "Glass eels", 5, 8, [10, 32], 16, 2, "You can read through it.", ["#bff5ea", "#5fe0c4", 1]),
   ray: F("Moon ray", "Moon rays", 5, 3, [18, 38], 34, 3, "It doesn't swim so much as change its mind.", ["#c4a0ff", "#8a6ad0", 3]),
+  blenny: F("Lost blenny", "Lost blennies", 6, 9, [3, 9], 14, 1, "It seems relieved to have been found.", ["#c4a0ff", "#7a5bb0", 1]),
+  lamprey: F("Lamplight ray", "Lamplight rays", 6, 3, [16, 40], 40, 3, "Follows the street lamps up and down the shore.", ["#ffe9a0", "#e2a03a", 3]),
   goldie: F("Pond goldie", "Pond goldies", 9, 10, [2, 6], 3, 0, "Lives in your pond. Pays no rent.", ["#ff8a5c", "#d9553f", 0]),
 };
 export const BOOT = { n: "Old boot", p: "Old boots", fish: 1, at: -1, w: 0, size: [9, 12], c: 1, hard: 0, d: "A left one. They're always left ones.", look: ["#6b4a36", "#4a3a33", 4] };

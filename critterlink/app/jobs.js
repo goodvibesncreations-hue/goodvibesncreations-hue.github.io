@@ -13,6 +13,8 @@ export const ITEMS = {
   lantern: { n: "Saoirse's lantern", p: "Lanterns", job: true, d: "Dented, but it works." },
   parcel: { n: "Dev's parcel", p: "Parcels", job: true, d: "For Yuki, in the Deep Wilds. It rattles." },
   locket: { n: "Star locket", p: "Star lockets", job: true, d: "It's older than the arch looks." },
+  starglass: { n: "Star glass", p: "Star glass", job: true, d: "Cold, and very slightly lit. For Ansel's lamps." }, letter: { n: "Ansel's letter", p: "Letters", job: true, d: "On the back of a wiring diagram. For Nell." },
+  reply: { n: "Nell's answer", p: "Answers", job: true, d: "For Ansel. It smells of gravy." }, post: { n: "Hester's letter", p: "Letters", job: true, d: "For Agnes, on the Other Shore." },
   ...FISH, boot: BOOT,
 };
 export const BERRIES = ["sunberry", "reedroot", "firepepper", "pinenut", "wirecorn", "glowcap"];

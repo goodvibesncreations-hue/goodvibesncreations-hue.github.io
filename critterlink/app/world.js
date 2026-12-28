@@ -127,6 +127,25 @@ export function makeFar() {  // past the gate
   m.gate = [17, 15]; m.t[15 * w + 17] = m.t[15 * w + 18] = SOLID;
   edge(m); reach(m, 17, 17);
   stock(m);
+  // the boat lies in the water at the south edge (shore.js)
+  let best = -1; for (let y = 4; y < h - 1; y++) for (let x = 3; x < w - 3; x++) { const v = y * 2 - Math.abs(x - 17); if (m.t[y * w + x] === WATER && m.t[(y + 1) * w + x] === WATER && m.reach[(y - 1) * w + x] && v > best) { best = v; m.boat = [x, y]; } }
+  return m;
+}
+export function makeShore() {  // across the water: one road, a jetty, and a hill
+  const w = 44, h = 38, m = { w, h, far: true, shore: true, t: new Uint8Array(w * h), z: new Uint8Array(w * h).fill(18), builds: [], signs: [], stones: [], folk: [], gate: null, lamps: [] }, at = (x, y) => y * w + x;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const d = ((x - 22) / 19.5) ** 2 + ((y - 17) / 14) ** 2 + (noise(x / 4, y / 4, 80) - .5) * .22, c = noise(x / 4, y / 4, 81), a = noise(x / 5, y / 5, 82); m.t[at(x, y)] = d > 1 ? WATER : a < .24 ? ROCK : c > .57 ? BRUSH : hash(x, y, 83) < .1 ? BLOOM : NONE; }
+  const lay = (x0, y0, x1, y1, t) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) m.t[at(x, y)] = t; };
+  lay(6, 15, 37, 24, NONE); lay(18, 7, 26, 14, NONE); lay(18, 25, 26, 30, NONE);  // room round the road, the hill and the landing
+  for (let y = 15; y <= 24; y++) for (let x = 6; x <= 37; x++) if (hash(x, y, 84) < .08) m.t[at(x, y)] = BLOOM;
+  lay(6, 20, 37, 21, PATH); lay(21, 9, 22, 19, PATH); lay(21, 22, 22, 30, PATH); lay(21, 31, 22, 33, BRIDGE);
+  for (const [x, y, kind] of [[7, 16, 20], [15, 16, 22], [26, 16, 23], [33, 16, 21], [10, 23, 24], [28, 23, 25]]) { m.builds.push({ x, y, w: 4, h: 3, kind, s: kind }); lay(x, y, x + 3, y + 2, SOLID); if (y < 20) lay(x + 1, y + 3, x + 2, y + 3, PATH); }
+  for (const x of [6, 14, 19, 25, 32, 37]) { m.lamps.push([x, 22]); m.t[at(x, 22)] = SOLID; }
+  m.bench = [23, 19]; lay(23, 19, 24, 19, SOLID);
+  m.stones.push({ x: 21, y: 8, land: 6 }); m.t[at(21, 8)] = SOLID; m.t[at(22, 8)] = NONE;
+  m.boat = [23, 33]; m.start = [22, 33];
+  edge(m); lay(21, 31, 22, 33, BRIDGE); m.t[at(23, 33)] = WATER;
+  reach(m, 22, 30); m.things = []; m.spots = [];
+  for (const q of [[9, 11], [34, 11], [33, 28]]) { const [x, y] = roomy(m, ...q); m.spots.push({ x, y, land: 7 }); }
   return m;
 }
 
@@ -171,7 +190,7 @@ const rock = (b, v) => once("k" + b + v, () => art(20, 24, p => {
   if (b === 6) { p(6, 5, 8, 18, "#7a68c8"); p(8, 2, 4, 21, "#a990f5"); p(9, 3, 2, 14, "#f0f0fa"); p(3, 14, 4, 9, "#6e55c8"); p(14, 12, 4, 11, "#6e55c8"); return; }
   p(4, 9, 12, 14, "#64404a"); p(2, 13, 16, 10, "#64404a"); p(5, 9, 8, 4, "#a07076"); p(3, 13, 5, 4, "#86565c"); if (v) { p(10, 14, 1, 5, "#ff9a3c"); p(11, 18, 2, 1, "#ff9a3c"); } }, true));
 const sign = () => once("sign", () => art(16, 20, p => { p(7, 10, 2, 10, "#5f4230"); p(1, 3, 14, 8, "#b08355"); p(1, 3, 14, 1, "#d9b07c"); p(3, 6, 8, 1, "#5f4230"); p(3, 8, 6, 1, "#5f4230"); }, true));
-const stone = (land, lit) => once("s" + land + lit, () => art(24, 40, p => { const c = lit ? ["#facc48", "#6cb6ff", "#ff8a5c", "#7fd06a", "#fff3a0", "#c4a0ff"][land] : "#3a3f63"; p(4, 34, 16, 6, "#54587a"); p(2, 37, 20, 3, "#454968"); p(6, 6, 12, 29, "#70749a"); p(8, 3, 8, 32, "#7f83aa"); p(8, 3, 3, 32, "#969ac0"); p(10, 9, 4, 1, c); p(9, 10, 1, 4, c); p(14, 10, 1, 4, c); p(10, 14, 4, 1, c); p(11, 11, 2, 2, c); for (const y of [18, 22, 26]) p(11, y, 2, 2, c); }, true));
+const stone = (land, lit) => once("s" + land + lit, () => art(24, 40, p => { const c = lit ? ["#facc48", "#6cb6ff", "#ff8a5c", "#7fd06a", "#fff3a0", "#c4a0ff", "#ffffff"][land] : "#3a3f63"; p(4, 34, 16, 6, "#54587a"); p(2, 37, 20, 3, "#454968"); p(6, 6, 12, 29, "#70749a"); p(8, 3, 8, 32, "#7f83aa"); p(8, 3, 3, 32, "#969ac0"); p(10, 9, 4, 1, c); p(9, 10, 1, 4, c); p(14, 10, 1, 4, c); p(10, 14, 4, 1, c); p(11, 11, 2, 2, c); for (const y of [18, 22, 26]) p(11, y, 2, 2, c); }, true));
 const arch = open => once("a" + open, () => art(40, 44, p => { if (open) { p(9, 10, 22, 34, "#2b2a5c"); const r = rnd(5); for (let i = 0; i < 26; i++) p(10 + r() * 19 | 0, 11 + r() * 31 | 0, 1, 1, i % 3 ? "#c4a0ff" : "#f0f0fa"); } p(3, 8, 7, 36, "#70749a"); p(30, 8, 7, 36, "#70749a"); p(6, 3, 28, 8, "#7f83aa"); p(9, 1, 22, 4, "#969ac0"); p(3, 8, 2, 36, "#969ac0"); for (let i = 0; i < 6; i++) p(9 + i * 4, 6, 2, 2, open ? "#facc48" : "#3a3f63"); }, true));
 const bush = (land, full) => once("bush" + land + full, () => art(20, 20, p => { const c = PAL[land], col = ["#ffb03a", "#f3e3c8", "#ff5a3c", "#a8703f", "#ffe45c", "#8ff5dd"][land]; p(3, 5, 14, 13, c[8]); p(1, 8, 18, 8, c[8]); p(4, 4, 11, 10, c[9]); p(2, 8, 12, 5, c[9]); p(5, 5, 6, 4, c[10]); if (full) for (const [x, y] of [[4, 8], [9, 6], [13, 9], [7, 12], [14, 14], [3, 13]]) { p(x, y, 3, 3, col); p(x, y, 1, 1, "#fff"); } }, true));
 const chest = open => once("chest" + open, () => art(18, 18, p => { p(2, 7, 14, 10, "#8a5a34"); p(2, 11, 14, 1, "#5f3d24"); p(2, 7, 2, 10, "#c9974f"); p(14, 7, 2, 10, "#c9974f"); if (open) { p(2, 1, 14, 5, "#6b4428"); p(3, 6, 12, 3, "#2a1a12"); } else { p(2, 4, 14, 5, "#a56f42"); p(2, 4, 14, 1, "#d09a62"); p(7, 8, 4, 4, "#facc48"); p(8, 9, 2, 2, "#5f3d24"); } }, true));
@@ -192,7 +211,8 @@ export const thing = id => once("i" + id, () => art(18, 18, p => {
     firepepper() { p(6, 5, 5, 6, "#ff5a3c"); p(8, 10, 4, 4, "#ff5a3c"); p(11, 13, 3, 2, "#d9402a"); p(7, 6, 1, 3, "#ffb09a"); p(7, 2, 3, 3, "#44994a"); }, pinenut() { p(6, 4, 6, 11, "#a8703f"); p(5, 6, 8, 7, "#a8703f"); for (const y of [6, 9, 12]) p(5, y, 8, 1, "#6b4428"); p(8, 2, 2, 2, "#6b4a36"); },
     wirecorn() { p(6, 3, 6, 11, "#ffe45c"); for (const y of [4, 7, 10]) for (const x of [6, 9]) p(x, y, 2, 2, "#fff6b8"); p(4, 9, 3, 7, "#55905a"); p(11, 9, 3, 7, "#55905a"); p(12, 2, 3, 1, "#6cb6ff"); p(12, 3, 1, 2, "#6cb6ff"); }, glowcap() { p(3, 5, 12, 5, "#5fe0c4"); p(5, 3, 8, 3, "#8ff5dd"); p(6, 4, 2, 2, W2); p(11, 6, 2, 2, W2); p(7, 10, 4, 6, "#e6e0f6"); },
     honeycake() { p(3, 8, 12, 7, "#d99a4a"); p(3, 6, 12, 3, "#ffd45c"); p(5, 9, 2, 3, "#ffd45c"); p(10, 9, 2, 4, "#ffd45c"); p(8, 3, 2, 3, "#f06ea0"); }, plank() { p(1, 6, 16, 6, "#b08355"); p(1, 6, 16, 1, "#d9b07c"); p(3, 9, 8, 1, "#7a5638"); p(14, 8, 1, 1, "#33304f"); }, lavaglass() { p(6, 3, 5, 12, "#ff7a3c"); p(4, 7, 10, 6, "#c8442a"); p(7, 5, 2, 6, "#ffd45c"); },
-    lantern() { p(5, 6, 8, 9, "#ffe08a"); p(4, 5, 10, 2, "#54587a"); p(4, 14, 10, 2, "#54587a"); p(7, 2, 4, 1, "#8d91b8"); p(8, 8, 2, 5, "#ff9a3c"); }, parcel() { p(3, 5, 12, 10, "#c9974f"); p(8, 5, 2, 10, "#d9553f"); p(3, 9, 12, 2, "#d9553f"); p(6, 3, 3, 2, "#d9553f"); p(10, 3, 3, 2, "#d9553f"); }, locket() { p(5, 1, 8, 1, "#c9ad86"); p(5, 2, 1, 4, "#c9ad86"); p(12, 2, 1, 4, "#c9ad86"); p(5, 6, 8, 9, "#facc48"); p(8, 8, 2, 5, "#7a5bb0"); p(7, 9, 4, 3, "#c4a0ff"); } })[id]?.();
+    lantern() { p(5, 6, 8, 9, "#ffe08a"); p(4, 5, 10, 2, "#54587a"); p(4, 14, 10, 2, "#54587a"); p(7, 2, 4, 1, "#8d91b8"); p(8, 8, 2, 5, "#ff9a3c"); }, parcel() { p(3, 5, 12, 10, "#c9974f"); p(8, 5, 2, 10, "#d9553f"); p(3, 9, 12, 2, "#d9553f"); p(6, 3, 3, 2, "#d9553f"); p(10, 3, 3, 2, "#d9553f"); }, starglass() { p(8, 1, 3, 4, "#fff"); p(5, 5, 8, 6, "#c4e6ff"); p(6, 4, 5, 9, "#8fd0ee"); p(7, 6, 2, 4, "#fff"); p(3, 8, 3, 2, "#c4a0ff"); p(12, 7, 3, 2, "#c4a0ff"); p(8, 13, 2, 3, "#6cb6ff"); }, letter() { p(2, 4, 14, 10, "#f3e3c8"); p(2, 4, 14, 1, "#d9c49a"); p(4, 7, 9, 1, "#6cb6ff"); p(4, 9, 10, 1, "#6cb6ff"); p(4, 11, 6, 1, "#d9553f"); }, reply() { p(2, 4, 14, 10, "#fff6d0"); p(3, 5, 6, 4, "#e8d4a0"); p(9, 5, 6, 4, "#e8d4a0"); p(7, 8, 4, 3, "#d9553f"); }, post() { p(2, 4, 14, 10, "#f0f0fa"); p(3, 5, 6, 4, "#c9cbe0"); p(9, 5, 6, 4, "#c9cbe0"); p(12, 5, 3, 4, "#4f9152"); p(4, 11, 7, 1, "#8d91b8"); },
+    locket() { p(5, 1, 8, 1, "#c9ad86"); p(5, 2, 1, 4, "#c9ad86"); p(12, 2, 1, 4, "#c9ad86"); p(5, 6, 8, 9, "#facc48"); p(8, 8, 2, 5, "#7a5bb0"); p(7, 9, 4, 3, "#c4a0ff"); } })[id]?.();
 }, true));
 // ---- rooms ----
 const HALL = [[4, 10, "out"], [5, 10, "out"]];  // the way out of everybody else's
@@ -241,6 +261,15 @@ const fence = v => once("fence" + v, () => art(16, 20, p => { if (v) { p(6, 2, 4
 const mat = () => once("doormat", () => art(32, 16, p => { p(0, 0, 32, 16, "#2a2c4c"); p(2, 1, 28, 10, "#4f9152"); p(4, 3, 24, 6, "#79c95c"); }));
 export const dressed = (look, o) => { const w = OUTFITS[o]?.w; return w ? [look[0], look[1], ...w] : look; };
 const fire = f => once("fire" + f, () => art(20, 20, p => { p(2, 15, 16, 3, "#5f4230"); p(4, 13, 3, 6, "#6b4a36"); p(13, 13, 3, 6, "#6b4a36"); p(6, 6 - f, 8, 10 + f, "#e2703a"); p(8 + f, 3, 3, 12, "#ff9a3c"); p(8, 9, 4, 6, "#facc48"); p(9, 11, 2, 4, "#fff3c4"); }, true));
+const cottage = (kind, lit) => once("cot" + kind + lit, () => art(64, 70, p => {  // on the Other Shore: low, grey, and dark until somebody sees to it
+  const w = 64, h = 70, roof = [["#5a5f86", "#454968"], ["#6b5270", "#523d58"], ["#4a6a7c", "#38525f"], ["#54587a", "#43476a"], ["#585c80", "#454968"], ["#50607c", "#3d4a62"]][kind - 20], win = lit ? "#ffe9a0" : "#28304f";
+  p(4, 32, w - 8, h - 32, "#c9cbe0"); p(4, h - 6, w - 8, 6, "#9a9dbd"); for (let y = 0; y < 24; y++) p(Math.max(0, 7 - y * .5) | 0, 10 + y, w - 2 * (Math.max(0, 7 - y * .5) | 0), 1, y % 5 === 4 ? roof[1] : roof[0]); p(12, 3, 6, 11, "#70749a");
+  p(27, h - 17, 10, 17, kind === 21 ? "#7a5638" : kind === 20 ? "#7a4a5a" : "#454968"); p(34, h - 9, 1, 2, "#facc48");
+  for (const x of [10, 44]) { p(x, h - 26, 11, 11, "#54587a"); p(x + 1, h - 25, 9, 9, win); p(x + 5, h - 25, 1, 9, "#54587a"); p(x + 1, h - 21, 9, 1, "#54587a"); if (kind === 20 && !lit) p(x + 1, h - 25, 4, 9, "#8a6a7a"); }
+  if (kind === 22) { p(24, 18, 16, 9, "#28304f"); p(31, 19, 3, 3, "#facc48"); p(29, 21, 4, 2, "#facc48"); p(30, 23, 2, 3, "#facc48"); }
+}, true));
+const lampPost = on => once("lamp" + on, () => art(12, 34, p => { p(5, 8, 2, 25, "#454968"); p(3, 31, 6, 3, "#54587a"); p(2, 2, 8, 8, on ? "#ffe9a0" : "#3a3f63"); p(3, 1, 6, 1, "#70749a"); p(2, 10, 8, 1, "#70749a"); if (on) p(4, 3, 3, 4, "#fff"); }, true));
+const boat = () => once("boat", () => art(34, 18, p => { p(2, 7, 30, 6, "#8a6a4a"); p(4, 13, 26, 3, "#6b4a36"); p(1, 5, 5, 4, "#a8703f"); p(28, 5, 5, 4, "#a8703f"); p(2, 7, 30, 1, "#d9b07c"); p(11, 6, 3, 6, "#6b4a36"); p(20, 6, 3, 6, "#6b4a36"); p(30, 2, 2, 5, "#5f4230"); p(28, 1, 5, 4, "#ffe9a0"); }, true));
 function house(b) {
   return once("h" + b.kind + b.s, () => art(b.w * 16, b.h * 16 + 22, p => {
     const w = b.w * 16, h = b.h * 16 + 22, r = rnd(b.s + 3);
@@ -286,7 +315,7 @@ export class World {
   constructor(canvas, hooks, saved) {
     this.c = canvas; this.g = canvas.getContext("2d"); this.k = hooks;
     this.s = { x: 60, y: 53, d: "down", far: 0, lit: 0, beat: {}, seen: [], look: 0, bag: {}, got: {}, jobs: {}, fits: [], fit: null, run: 0, in: null, back: null, coins: 0, home: null, rod: 0, log: {}, camp: null, best: null, cv: 0, cvi: 0, nick: {}, ...(saved || {}) };
-    this.maps = [makeMap(), makeFar()]; this.room = null; this.pals = [];
+    this.maps = [makeMap(), makeFar(), makeShore()]; this.room = null; this.pals = [];
     const H = this.s.home ??= { own: { bed: 1, table: 1 }, put: [["bed", 2, 2], ["table", 7, 5]], tune: null };
     if (!H.den) { if (saved?.home) { H.put = H.put.map(([k, x, y]) => [k, x + 1, y]); if (this.s.in === "home") { this.s.in = null; [this.s.x, this.s.y] = this.s.back || [60, 53]; } } H.den = []; H.yard = []; H.live = {}; }  // (the house got wider in the second version)
     this.s.best = { ...(this.s.best || {}) };
@@ -320,16 +349,20 @@ export class World {
       p.fx = p.x; p.fy = p.y; p.x = x; p.y = y; p.on = 1;
     }
   }
-  get m() { return this.s.in ? this.room : this.maps[this.s.far ? 1 : 0]; }
+  get m() { return this.s.in ? this.room : this.maps[+this.s.far || 0]; }
+  told() {  // whoever's part of the story, wherever they are just now
+    return this.k.cast(+this.s.far || 0, this.s.in).map(p => { if (!p.near) return p; const [x, y] = (this.stood ??= {})[p.id + p.near] ??= roomy(this.m, ...p.near); return { ...p, x, y }; });
+  }
   tile(x, y) { const m = this.m; return x < 0 || y < 0 || x >= m.w || y >= m.h ? TREE : m.t[y * m.w + x]; }
   settle() { this.tail = [this.s.x, this.s.y, this.s.x, this.s.y]; this.from = [this.s.x, this.s.y]; this.rustle = []; this.moving = 0; }
-  folk() { const g = this.s.in ? null : this.guest(); return this.s.in ? this.room.folk : [...(this.s.far ? [] : this.m.folk), ...(this.s.far ? [] : this.friends), ...(g ? [g] : []), ...(this.party ? [HOST] : [])]; }
+  folk() { const g = this.s.in ? null : this.guest(); return this.s.in ? [...this.room.folk, ...this.told()] : [...this.told(), ...(this.s.far ? [] : this.m.folk), ...(this.s.far ? [] : this.friends), ...(g ? [g] : []), ...(this.party ? [HOST] : [])]; }
   get party() { return !this.s.far && this.k.party(); }  // New Year's Eve, in the village
   crate(x, y) { return !this.s.in && this.party && x === CRATE[0] && y === CRATE[1]; }
   light(now) { (this.shots ??= []).push({ at: now, s: Math.floor(Math.random() * 1e6) }); if (this.shots.length > 6) this.shots.shift(); }
   guest() {  // Corvin, wherever he is today: off the road, with room to walk round him
-    const c = this.k.guest(); if (!c || !!c.far !== !!this.s.far) return null;
-    const key = c.near.join();
+    const c = this.k.guest(); if (!c || (c.far || 0) !== (+this.s.far || 0)) return null;
+    if (c.boat) c.near = [this.m.boat[0], this.m.boat[1] - 3];
+    const key = c.near.join() + (c.far || 0);
     if (this.stand?.key !== key) { const [x, y] = roomy(this.m, ...c.near); this.stand = { key, x, y }; }
     return { ...c, x: this.stand.x, y: this.stand.y, d: "down" };
   }
@@ -351,17 +384,19 @@ export class World {
     if (dy < 0) { const b = m.builds.find(b => y === b.y + b.h - 1 && (x === b.x + 1 || x === b.x + 2)); if (b) return { kind: "door", b, id: DOORS[b.kind] }; }
     const st = m.stones.find(q => q.x === x && q.y === y); if (st) return { kind: "stone", land: st.land };
     const sg = m.signs.find(q => q.x === x && q.y === y); if (sg) return { kind: "sign", land: sg.land };
-    if (y === m.gate[1] && (x === m.gate[0] || x === m.gate[0] + 1)) return { kind: "gate" };
+    if (m.boat && x === m.boat[0] && y === m.boat[1] && this.k.boat()) return { kind: "boat" };
+    if (m.bench && y === m.bench[1] && (x === m.bench[0] || x === m.bench[0] + 1)) return { kind: "bench" };
+    if (m.gate && y === m.gate[1] && (x === m.gate[0] || x === m.gate[0] + 1)) return { kind: "gate" };
     if (m.fire && x === m.fire[0] && y === m.fire[1]) return { kind: "fire" };
     if (this.crate(x, y)) return { kind: "crate" };
     const th = m.things.find(q => q.x === x && q.y === y); if (th) return { kind: th.kind, q: th };
-    if (!m.far && this.tile(x, y) === WATER && this.k.rod()) { const land = Math.floor(m.z[y * m.w + x] / 3); if (land !== 2) return { kind: "water", x, y, land }; }
+    if ((!m.far || m.shore) && this.tile(x, y) === WATER && this.k.rod()) { const land = Math.floor(m.z[y * m.w + x] / 3); if (land !== 2) return { kind: "water", x, y, land }; }
     return null;
   }
   // lost things: they lie where they lie once somebody's asked you to look
   finds() { return this.m.spots.map((q, i) => { const n = this.m.spots.slice(0, i).filter(o => o.land === q.land).length, id = this.k.lost(q.land, n); return id ? { ...q, item: id, n } : null; }).filter(Boolean); }
   jump(x, y) { this.s.in = null; this.pals = []; this.s.far = 0; this.s.x = x; this.s.y = y; this.s.d = "down"; this.settle(); this.zone = -1; this.cool = 6; this.k.save(this.s); this.look(); }
-  go(far) { this.s.far = far; [this.s.x, this.s.y] = far ? [17, 17] : [GATE[0], GATE[1] + 2]; this.s.d = "down"; this.settle(); this.zone = -1; this.cool = 6; this.k.save(this.s); this.look(); }
+  go(far, x, y, d) { const from = this.s.far; this.s.in = null; this.pals = []; this.s.far = far; [this.s.x, this.s.y] = x !== undefined ? [x, y] : far === 2 ? this.maps[2].start : far ? (from === 2 ? [this.maps[1].boat[0], this.maps[1].boat[1] - 1] : [17, 17]) : [GATE[0], GATE[1] + 2]; this.s.d = d || (far === 2 || from === 2 ? "up" : "down"); this.settle(); this.zone = -1; this.cool = 6; this.k.save(this.s); this.look(); }
   look() { if (this.s.in) return; const z = this.m.z[this.s.y * this.m.w + this.s.x]; if (z !== this.zone) { this.zone = z; if (!this.s.seen.includes(z)) this.s.seen.push(z); this.k.zone(z); } }
   tick(now) {
     const dt = Math.min(60, now - (this.last || now)); this.last = now;
@@ -467,7 +502,7 @@ export class World {
       if (m.exits[0][2] === "out") put(mat(), m.exits[0][0] * T, (RH - 1) * T);
     }
     for (const [k, x, y] of m.furn) { const F = FURN[k], go = () => put(furnPic(k), x * T, (y + F.d) * T - F.h * 2); if (F.flat) go(); else up.push([(y + F.d) * T - 3, () => { shade((x + F.w / 2) * T, (y + F.d) * T - 1, F.w * 14); go(); }]); if (F.glow) glow.push([(x + F.w / 2) * T, (y + F.d) * T - F.h * 1.3, 78]); }
-    for (const p of m.folk) { const near = Math.abs(p.x - this.s.x) + Math.abs(p.y - this.s.y) <= 2, d = !near ? p.d : Math.abs(p.x - this.s.x) > Math.abs(p.y - this.s.y) ? (p.x < this.s.x ? "right" : "left") : p.y < this.s.y ? "down" : "up"; up.push([(p.y + 1) * T - 2, () => { shade(p.x * T + 16, p.y * T + 29, 12); stand(person(p.look, d, 0), p.x * T - 2, p.y * T - 18); }]); }
+    for (const p of this.folk()) { const near = Math.abs(p.x - this.s.x) + Math.abs(p.y - this.s.y) <= 2, d = !near ? p.d : Math.abs(p.x - this.s.x) > Math.abs(p.y - this.s.y) ? (p.x < this.s.x ? "right" : "left") : p.y < this.s.y ? "down" : "up"; up.push([(p.y + 1) * T - 2, () => { shade(p.x * T + 16, p.y * T + 29, 12); stand(person(p.look, d, 0), p.x * T - 2, p.y * T - 18); }]); }
     for (const p of this.pals) { const x = (p.x + (p.fx - p.x) * p.on) * T, y = (p.y + (p.fy - p.y) * p.on) * T, hop = calm ? 0 : p.on ? Math.abs(Math.sin(p.on * 9.4)) * 5 : p.joy > t ? Math.abs(Math.sin((p.joy - t) / 90)) * 9 : 0; up.push([y + T - 4, () => { shade(x + 16, y + 29, 13); partner(g, { c: p }, Math.round(x + 16 - cx), Math.round(y + 28 - hop - cy)); if (p.joy > t) { g.fillStyle = "#f06ea0"; const a = Math.round(x + 16 - cx), b = Math.round(y - 34 - cy - (calm ? 0 : (1 - (p.joy - t) / 1400) * 10)); g.fillRect(a - 6, b, 4, 4); g.fillRect(a + 2, b, 4, 4); g.fillRect(a - 6, b + 2, 12, 4); g.fillRect(a - 4, b + 6, 8, 2); g.fillRect(a - 2, b + 8, 4, 2); } }]); }
     const tx = (this.tail[2] + (this.tail[0] - this.tail[2]) * u) * T, ty = (this.tail[3] + (this.tail[1] - this.tail[3]) * u) * T;
     if (tx !== X || ty !== Y) up.push([ty + T - 2.5, () => { shade(tx + 16, ty + 29, 14); pet(g, tx + 16 - cx, ty + 30 - cy, u > 0); }]);
@@ -500,7 +535,7 @@ export class World {
     // everything that stands up, from the back to the front
     const walk = this.moving > 0, tx = (this.tail[2] + (this.tail[0] - this.tail[2]) * u) * T, ty = (this.tail[3] + (this.tail[1] - this.tail[3]) * u) * T, up = [];
     const foots = walk ? (u > .5 ? 1 + this.foot : 0) : 0;
-    for (const b of m.builds) if (b.x < x1 + 1 && b.x + b.w > x0 - 1 && b.y < y1 + 3 && b.y + b.h > y0 - 1) { up.push([(b.y + b.h) * T - 2, () => put(house(b), b.x * T, b.y * T - 44)]); if (b.kind >= 10 || b.s % 2) glow.push([(b.x + 2) * T, (b.y + 2) * T, 70, "255,214,120", .2]); }
+    for (const b of m.builds) if (b.x < x1 + 1 && b.x + b.w > x0 - 1 && b.y < y1 + 3 && b.y + b.h > y0 - 1) { const cot = b.kind >= 20, lit = cot ? (this.k.lamps() > 1 || (this.k.lamps() && b.kind < 23) ? 1 : 0) : 1; up.push([(b.y + b.h) * T - 2, () => put(cot ? cottage(b.kind, lit) : house(b), b.x * T, b.y * T - 44)]); if (lit && (b.kind >= 10 || b.s % 2)) glow.push([(b.x + 2) * T, (b.y + 2) * T, 70, "255,214,120", .2]); }
     for (let y = y0 - 0; y < y1 + 2; y++) for (let x = x0 - 1; x < x1 + 1; x++) {
       if (x < 0 || y < 0 || x >= m.w || y >= m.h) continue;
       const q = this.tile(x, y), b = bi(y * m.w + x), v = Math.floor(hash(x, y, 71) * 2);
@@ -509,8 +544,11 @@ export class World {
       if (q === BRUSH) up.push([(y + 1) * T - 1, () => { const r = this.rustle.find(r => r.x === x && r.y === y), sh = r && Math.floor(t / 110) % 5 < 3; if (r) { const o = Math.floor(t / 700 + r.s) % 4; if (o) { g.fillStyle = "#fff"; for (const e of [9, 19]) g.fillRect(x * T + e - cx, y * T + 12 - cy, 4, 6); g.fillStyle = "#1b1f3b"; for (const e of [9, 19]) g.fillRect(x * T + e + (o === 2 ? 2 : 0) - cx, y * T + 14 - cy, 2, 4); } } put(brush(b, 1, sh ? Math.floor(t / 110) % 2 : 0), x * T, y * T); }]);
     }
     for (const s of m.signs) up.push([(s.y + 1) * T - 2, () => put(sign(), s.x * T, s.y * T - 10)]);
-    for (const s of m.stones) { const on = this.s.lit >> s.land & 1; up.push([(s.y + 1) * T - 2, () => put(stone(s.land, on), s.x * T - 8, s.y * T - 50)]); if (on) glow.push([s.x * T + 16, s.y * T - 10, 96, "255,226,140", .42]); }
-    { const [gx, gy] = m.gate, on = m.far || this.s.lit === 63; up.push([(gy + 1) * T - 2, () => put(arch(on ? 1 : 0), gx * T - 8, gy * T - 58)]); if (on) glow.push([gx * T + 32, gy * T - 10, 110, "190,160,255", .4]); }
+    for (const s of m.stones) { const on = s.land === 6 ? this.k.lamps() > 1 : this.s.lit >> s.land & 1; up.push([(s.y + 1) * T - 2, () => put(stone(s.land, on), s.x * T - 8, s.y * T - 50)]); if (on) glow.push([s.x * T + 16, s.y * T - 10, 96, "255,226,140", .42]); }
+    for (const [x, y] of m.lamps || []) { const on = this.k.lamps() ? 1 : 0; up.push([(y + 1) * T - 2, () => put(lampPost(on), x * T + 4, y * T - 36)]); if (on) glow.push([x * T + 16, y * T - 26, 96, "255,226,140", .42]); }
+    if (m.bench) up.push([(m.bench[1] + 1) * T - 12, () => put(furnPic("bench"), m.bench[0] * T, m.bench[1] * T - 8)]);
+    if (m.boat && this.k.boat()) { const [bx, by] = m.boat; up.push([(by + 1) * T - 1, () => put(boat(), bx * T - (m.shore ? 0 : 18), by * T + (calm ? 0 : Math.round(1.5 * Math.sin(t / 700))))]); glow.push([bx * T + (m.shore ? 60 : 42), by * T + 4, 70, "255,226,140", .4]); }
+    if (m.gate) { const [gx, gy] = m.gate, on = m.far || this.s.lit === 63; up.push([(gy + 1) * T - 2, () => put(arch(on ? 1 : 0), gx * T - 8, gy * T - 58)]); if (on) glow.push([gx * T + 32, gy * T - 10, 110, "190,160,255", .4]); }
     for (const q of m.things) if (q.x > x0 - 2 && q.x < x1 + 1 && q.y > y0 - 2 && q.y < y1 + 2) up.push([(q.y + 1) * T - 2, () => { shade(q.x * T + 16, q.y * T + 28, 14); if (q.kind === "chest") put(chest(this.s.got[q.id] ? 1 : 0), q.x * T - 2, q.y * T - 6); else put(bush(q.land, this.k.ripe(q) ? 1 : 0), q.x * T - 4, q.y * T - 10); }]);
     for (const q of this.finds()) { up.push([(q.y + 1) * T - 4, () => put(lost(f), q.x * T + 2, q.y * T + (calm ? 0 : Math.round(2 * Math.sin(t / 260))))]); glow.push([q.x * T + 16, q.y * T + 14, 44, "255,240,170", .4]); }
     if (m.fire) { const [fx, fy] = m.fire; up.push([(fy + 1) * T - 2, () => put(fire(f), fx * T - 4, fy * T - 10)]); glow.push([fx * T + 16, fy * T + 8, 120 + f * 5, "255,170,80", .5]); }
@@ -533,6 +571,8 @@ export class World {
       if (l.k > .2) for (const [x, y, r, col, a] of glow) for (let i = 5; i > 0; i--) { g.fillStyle = `rgba(${col},${a * l.k * .22})`; g.beginPath(); g.arc(Math.round(x - cx), Math.round(y - cy), r * i / 5, 0, 7); g.fill(); }
       g.globalCompositeOperation = "source-over";
     }
+    if (m.far && this.k.lamps() > 1) this.holder(t, X, Y, calm);
+    if (this.shine && t - this.shine < 5200) { const u = (t - this.shine) / 5200; g.fillStyle = `rgba(255,250,225,${(.55 * (1 - u) ** 2).toFixed(3)})`; g.fillRect(0, 0, w, h); for (let i = 0; i < 4; i++) { const v = u * 1.7 - i * .16; if (v > 0 && v < 1) { g.strokeStyle = `rgba(255,240,190,${(.7 * (1 - v)).toFixed(3)})`; g.lineWidth = 6; g.beginPath(); g.arc(21.5 * T - cx, 8 * T - cy, v * Math.max(w, h), 0, 7); g.stroke(); } } }
     const sky = this.weather(Math.floor(this.zone / 3)); if (sky) this.sky(t, sky, calm);
     if (party) {  // over the whole Reach, and best from the square
       const n = this.k.party();
@@ -540,6 +580,11 @@ export class World {
       for (const q of this.shots || []) { const u = (t - q.at) / 2600, x = CRATE[0] * T + 16 - cx, y0 = CRATE[1] * T - cy, y1 = Math.max(60, y0 - 210); if (u < 0 || u > 1) continue; if (u < .3) { const v = u / .3; g.fillStyle = "#fff6d0"; g.fillRect(Math.round(x + 2 * Math.sin(v * 20)), Math.round(y0 + (y1 - y0) * v), 4, 8); g.fillStyle = "#ffa03c"; g.fillRect(Math.round(x), Math.round(y0 + (y1 - y0) * v + 10), 2, 12); } else { if (!q.bang) { q.bang = 1; this.k.bang(q.s, 1.2); } burst(g, x, y1, (u - .3) / .7, q.s, 130, 4); } }
     }
     this.tackle(cx, cy, t, calm);
+  }
+  holder(t, X, Y, calm) {  // it's still up there, going round: a shape made of stars
+    const g = this.g, w = this.c.width, h = this.c.height, s = calm ? 9000 : t, q = (s / 90000) % 1, ox = w * (1.7 - 2.6 * q) - X * .12 + 60, oy = h * .3 + 24 * Math.sin(s / 7000) - Y * .1 + 60;
+    for (let i = 0; i < 46; i++) { const a = i / 45, side = i % 2 ? 1 : -1, x = ox + a * 330, fat = 56 * Math.sin(Math.PI * Math.min(1, a * 1.25 + .06)) ** .8, y = oy + side * fat * (a > .8 ? .25 : 1) + 13 * Math.sin(s / 1500 + a * 4) + (a > .86 ? side * (a - .86) * 330 : 0), on = .3 + .3 * Math.sin(s / 800 + i * 1.7); g.fillStyle = `rgba(226,214,255,${on.toFixed(2)})`; g.fillRect(Math.round(x / 2) * 2, Math.round(y / 2) * 2, i % 5 ? 2 : 4, i % 5 ? 2 : 4); }
+    g.fillStyle = "rgba(255,236,170,.75)"; g.fillRect(Math.round(ox + 42), Math.round(oy - 10 + 13 * Math.sin(s / 1500 + .5)), 4, 4);
   }
   // what the sky's doing over a land: changes on the hour, the same for everybody
   weather(land, now = Date.now()) {

@@ -20,6 +20,7 @@ export const FURN = {
   ball: { n: "Ball", c: 10, w: 1, d: 1, h: 13, flat: 1, draw: p => { p(4, 1, 8, 11, "#d9553f"); p(3, 3, 10, 7, "#d9553f"); p(3, 5, 10, 3, "#f0f0fa"); p(5, 2, 3, 2, "#ff8a5c"); } },
   bowl: { n: "Snack bowl", c: 10, w: 1, d: 1, h: 11, flat: 1, draw: p => { p(2, 4, 12, 6, "#3f8fc4"); p(1, 3, 14, 3, "#6cb6ff"); p(3, 2, 10, 3, "#a8703f"); p(5, 1, 3, 2, "#c98a55"); p(9, 1, 2, 2, "#c98a55"); } },
   bench: { n: "Bench", c: 30, w: 2, d: 1, h: 20, draw: p => { p(1, 2, 30, 4, light); p(1, 2, 30, 1, pale); p(1, 8, 30, 4, light); p(1, 8, 30, 1, pale); p(3, 0, 2, 20, wood); p(27, 0, 2, 20, wood); } },
+  star: { n: "A small star", c: 1, gift: 1, w: 1, d: 1, h: 24, glow: 1, draw: p => { p(3, 18, 10, 6, "#54587a"); p(2, 22, 12, 2, "#454968"); p(7, 1, 2, 15, "#ffe9a0"); p(1, 7, 14, 3, "#ffe9a0"); p(4, 4, 8, 9, "#fff3c4"); p(6, 5, 4, 7, "#ffffff"); } },
   // (not for sale)
   mailbox: { n: "Mailbox", w: 1, d: 1, h: 26, draw: p => { p(7, 12, 3, 14, wood); p(2, 3, 13, 10, "#d9553f"); p(3, 2, 11, 1, "#d9553f"); p(2, 3, 13, 2, "#ff8a5c"); p(4, 7, 6, 3, "#7a2f2a"); p(4, 7, 6, 1, "#5f1f1a"); p(14, 0, 1, 6, "#8d91b8"); p(12, 0, 3, 3, "#facc48"); } },
   counter: { n: "Counter", w: 4, d: 1, h: 22, draw: p => { p(0, 4, 64, 18, wood); p(0, 2, 64, 5, pale); p(0, 7, 64, 1, deep); for (let x = 4; x < 62; x += 12) p(x, 10, 8, 9, light); p(48, 0, 9, 5, "#d9553f"); p(6, 0, 7, 3, "#ffd45c"); } },
@@ -27,7 +28,7 @@ export const FURN = {
   stove: { n: "Stove", w: 2, d: 1, h: 30, glow: 1, draw: p => { p(1, 8, 30, 22, "#54587a"); p(1, 8, 30, 3, "#8d91b8"); p(5, 16, 12, 9, ink); p(7, 19, 8, 5, "#ff9a3c"); p(9, 20, 4, 3, "#ffe08a"); p(21, 15, 6, 2, "#8d91b8"); p(7, 1, 10, 7, "#d9553f"); p(5, 3, 2, 2, "#d9553f"); p(17, 3, 3, 1, "#d9553f"); p(10, 0, 4, 1, "#facc48"); } },
   book: { n: "The book of the stones", w: 2, d: 1, h: 22, draw: p => { p(6, 10, 20, 12, wood); p(6, 10, 20, 1, light); p(2, 3, 28, 8, "#7a2f2a"); p(3, 1, 12, 8, "#fff3c4"); p(17, 1, 12, 8, "#fff3c4"); p(15, 2, 2, 8, "#c9ad86"); for (const y of [3, 5, 7]) { p(5, y, 8, 1, "#a89878"); p(19, y, y === 7 ? 5 : 8, 1, "#a89878"); } } },
 };
-export const FORSALE = Object.keys(FURN).filter(k => FURN[k].c);
+export const FORSALE = Object.keys(FURN).filter(k => FURN[k].c);  // (gift: yours to put down, but not in the shop)
 const look = (skin, hair, coat, legs, style) => [skin, hair, coat, legs, style];
 export const ROOMS = {
   home: { t: "Your place", w: 12, side: 1, wall: "#6a7fb8", trim: "#4d5f94", floor: ["#b98a5c", "#a87a4f"], furn: [], folk: [], exits: [[5, 10, "out"], [6, 10, "out"], [0, 6, "den", 10, 6, "left"], [11, 6, "yard", 1, 6, "right"]] },
