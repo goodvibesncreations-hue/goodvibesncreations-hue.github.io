@@ -180,3 +180,7 @@ input::placeholder { color: #9297c0; }
 .twin { display: block; font-size: 14px; color: var(--dim); }
 #count { position: absolute; left: 0; right: 0; top: calc(92px + env(safe-area-inset-top, 0px)); text-align: center; font-family: Jersey, monospace; font-size: 26px; color: #ffe08a; text-shadow: 0 2px 0 #1b1f3b, 2px 0 0 #1b1f3b, -2px 0 0 #1b1f3b, 0 -2px 0 #1b1f3b; pointer-events: none; }
 #count.big { font-size: 132px; line-height: 1; top: 24%; }
+
+.three > div { flex: 1; min-width: 0; font-size: 15px; } .three .pic { width: 72px; height: 72px; }
+#over .item[aria-pressed=true] { background: var(--line); } .tick { color: var(--gold); font-weight: 700; padding-right: 10px; }
+#over .rank .grow { flex: 1 1 auto; width: auto; max-width: none; min-width: 0; overflow-wrap: anywhere; } #over .rank b { flex: none; margin-left: auto; } #over .rank .grow .small { display: block; } #over .rank b { font: 400 26px/1 Jersey, Atkinson, sans-serif; } #over .rank .me { color: var(--gold); }

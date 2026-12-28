@@ -1,6 +1,7 @@
 // Indoors: the rooms, what's in them, what the shop sells, and the book about the stones.
 // Furniture: n its name, c its price, w and d how many tiles it covers, h how tall its picture is, a drawing on a grid of 16 to a tile.
 // A room is two rows of wall, the floor, and a row at the bottom with the way out. The ones that are yours are 2 wider: they have side walls, with doors in them.
+import { cupPic } from "./cup.js";
 export const OWN = ["home", "den", "yard"], CAP = { home: 4, den: 8, yard: 10 };  // your rooms, and how many critters live in each
 const wood = "#8a5a34", light = "#b08355", pale = "#d9b07c", deep = "#5f3d24", ink = "#33304f";
 export const FURN = {
@@ -21,6 +22,7 @@ export const FURN = {
   bowl: { n: "Snack bowl", c: 10, w: 1, d: 1, h: 11, flat: 1, draw: p => { p(2, 4, 12, 6, "#3f8fc4"); p(1, 3, 14, 3, "#6cb6ff"); p(3, 2, 10, 3, "#a8703f"); p(5, 1, 3, 2, "#c98a55"); p(9, 1, 2, 2, "#c98a55"); } },
   bench: { n: "Bench", c: 30, w: 2, d: 1, h: 20, draw: p => { p(1, 2, 30, 4, light); p(1, 2, 30, 1, pale); p(1, 8, 30, 4, light); p(1, 8, 30, 1, pale); p(3, 0, 2, 20, wood); p(27, 0, 2, 20, wood); } },
   star: { n: "A small star", c: 1, gift: 1, w: 1, d: 1, h: 24, glow: 1, draw: p => { p(3, 18, 10, 6, "#54587a"); p(2, 22, 12, 2, "#454968"); p(7, 1, 2, 15, "#ffe9a0"); p(1, 7, 14, 3, "#ffe9a0"); p(4, 4, 8, 9, "#fff3c4"); p(6, 5, 4, 7, "#ffffff"); } },
+  cup: { n: "The Friends' Cup", c: 1, gift: 1, w: 1, d: 1, h: 26, glow: 1, draw: p => { p(2, 18, 12, 8, "#5f3d24"); p(2, 18, 12, 1, "#b08355"); p(5, 21, 6, 3, "#facc48"); cupPic(p, 0, 2); } },
   // (not for sale)
   mailbox: { n: "Mailbox", w: 1, d: 1, h: 26, draw: p => { p(7, 12, 3, 14, wood); p(2, 3, 13, 10, "#d9553f"); p(3, 2, 11, 1, "#d9553f"); p(2, 3, 13, 2, "#ff8a5c"); p(4, 7, 6, 3, "#7a2f2a"); p(4, 7, 6, 1, "#5f1f1a"); p(14, 0, 1, 6, "#8d91b8"); p(12, 0, 3, 3, "#facc48"); } },
   counter: { n: "Counter", w: 4, d: 1, h: 22, draw: p => { p(0, 4, 64, 18, wood); p(0, 2, 64, 5, pale); p(0, 7, 64, 1, deep); for (let x = 4; x < 62; x += 12) p(x, 10, 8, 9, light); p(48, 0, 9, 5, "#d9553f"); p(6, 0, 7, 3, "#ffd45c"); } },

@@ -333,6 +333,7 @@ async function app(env, req, now, what) {
 // A camp is a page for one friend, in a box with a name only the two of you can work out,
 // sealed by the app: this server can't read it. Gifts wait in a box the same way.
 //   w: camps to leave [box, data], data "" takes one away.   r: one camp to read.
+//   l: a list of boxes to read at once (the Friends' Cup keeps one for each friend, in the same table).
 //   g: gifts to leave [box, data].   m: gift boxes to look in, a: taken in up to this number.
 const CAMP = { most: 12, days: 90 };
 async function setupCamp(env) {
@@ -343,8 +344,8 @@ async function setupCamp(env) {
 }
 const sealed = (l, most, long, none) => l === undefined ? [] : Array.isArray(l) && l.length <= most && l.every(x => Array.isArray(x) && x.length === 2 && isBox(x[0]) && typeof x[1] === "string" && x[1].length <= long && (/^[A-Za-z0-9+/=]{16,}$/.test(x[1]) || (none && x[1] === ""))) ? l : null;
 async function camp(env, q, now) {
-  const w = q && sealed(q.w, 24, 2200, true), g = q && sealed(q.g, 6, 400), m = q && (q.m || []), a = q && (q.a || []), r = q && q.r;
-  if (!w || !g || !Array.isArray(m) || m.length > 24 || !m.every(isBox) || !Array.isArray(a) || !a.every(x => whole(x, 0, 4294967295)) || (r !== undefined && !isBox(r))) return text("ERR bad", 400);
+  const w = q && sealed(q.w, 24, 2200, true), g = q && sealed(q.g, 6, 400), m = q && (q.m || []), a = q && (q.a || []), r = q && q.r, l = q && (q.l || []);
+  if (!w || !g || !Array.isArray(m) || m.length > 24 || !m.every(isBox) || !Array.isArray(a) || !a.every(x => whole(x, 0, 4294967295)) || (r !== undefined && !isBox(r)) || !Array.isArray(l) || l.length > 24 || !l.every(isBox)) return text("ERR bad", 400);
   const db = env.DB, todo = [];
   m.forEach((box, i) => { if (a[i]) todo.push(db.prepare("DELETE FROM gifts WHERE box = ? AND n <= ?").bind(box, a[i])); });
   for (const [box, data] of w) todo.push(data ? db.prepare("INSERT INTO camps (box, at, data) VALUES (?1, ?2, ?3) ON CONFLICT(box) DO UPDATE SET at = ?2, data = ?3").bind(box, now, data) : db.prepare("DELETE FROM camps WHERE box = ?").bind(box));
@@ -356,6 +357,7 @@ async function camp(env, q, now) {
   const read = todo.length;
   if (r) todo.push(db.prepare("SELECT at, data FROM camps WHERE box = ?").bind(r));
   if (m.length) todo.push(db.prepare("SELECT n, box, at, data FROM gifts WHERE box IN (" + m.map(() => "?").join(",") + ") ORDER BY n LIMIT 30").bind(...m));
+  if (l.length) todo.push(db.prepare("SELECT box, at, data FROM camps WHERE box IN (" + l.map(() => "?").join(",") + ")").bind(...l));
   if (!todo.length) return text("OK\nE\n");
   let res;
   try { res = await db.batch(todo); }
@@ -366,6 +368,7 @@ async function camp(env, q, now) {
   if (g.length) out += "G " + g.map((x, i) => res[first + i * 2].results.length || res[first + i * 2 + 1].meta.changes ? 1 : 0).join("") + "\n";
   if (r) for (const x of res[read].results) out += "C " + Math.max(0, Math.floor((now - x.at) / 1000)) + " " + x.data + "\n";
   if (m.length) for (const x of res[read + (r ? 1 : 0)].results) out += "M " + m.indexOf(x.box) + " " + x.n + " " + Math.max(0, Math.floor((now - x.at) / 1000)) + " " + x.data + "\n";
+  if (l.length) for (const x of res[todo.length - 1].results) out += "L " + l.indexOf(x.box) + " " + Math.max(0, Math.floor((now - x.at) / 1000)) + " " + x.data + "\n";
   if (Math.random() < 0.01) try { await db.batch(["camps", "gifts"].map(t => db.prepare("DELETE FROM " + t + " WHERE at < ?").bind(now - CAMP.days * 86400000))); } catch (e) {}
   return text(out + "E\n");
 }

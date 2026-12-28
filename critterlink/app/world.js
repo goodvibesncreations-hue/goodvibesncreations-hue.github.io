@@ -3,6 +3,7 @@
 import { FOLK, LANDS, LOOKS, MARO } from "./folk.js";
 import { light } from "./scene.js";
 import { BERRIES, OUTFITS } from "./jobs.js";
+import { AT as CUP, cupTable } from "./cup.js";
 import { HOST, CRATE, fireworks, burst, dress } from "./party.js";
 import { FISH, BOOT } from "./story.js";
 import { ROOMS, FURN, DOORS, OWN } from "./rooms.js";
@@ -367,7 +368,8 @@ export class World {
     return { ...c, x: this.stand.x, y: this.stand.y, d: "down" };
   }
   who(x, y) { return this.folk().find(f => f.x === x && f.y === y); }
-  open(x, y) { return !blocked(this.tile(x, y)) && !this.who(x, y) && !this.crate(x, y); }
+  cup(x, y) { return !this.s.in && !this.s.far && x === CUP[0] && y === CUP[1]; }
+  open(x, y) { return !blocked(this.tile(x, y)) && !this.who(x, y) && !this.crate(x, y) && !this.cup(x, y); }
   walkable(x, y) { return this.open(x, y) && !this.pals.some(p => p.x === x && p.y === y); }
   setFriends(list) { const spot = [[58, 52], [57, 49], [63, 51], [58, 47], [62, 47], [56, 51], [64, 49], [60, 54]]; this.friends = list.slice(0, spot.length).map((f, i) => ({ ...f, x: spot[i][0], y: spot[i][1], d: ["right", "right", "left", "down", "down", "right", "left", "up"][i], look: LOOKS[(f.name.charCodeAt(0) + f.name.length) % LOOKS.length] })).filter(f => !(f.x === this.s.x && f.y === this.s.y)); }
   facing() {  // what's in front: a person, a stone, a sign, the arch or the fire
@@ -389,6 +391,7 @@ export class World {
     if (m.gate && y === m.gate[1] && (x === m.gate[0] || x === m.gate[0] + 1)) return { kind: "gate" };
     if (m.fire && x === m.fire[0] && y === m.fire[1]) return { kind: "fire" };
     if (this.crate(x, y)) return { kind: "crate" };
+    if (this.cup(x, y)) return { kind: "cup" };
     const th = m.things.find(q => q.x === x && q.y === y); if (th) return { kind: th.kind, q: th };
     if ((!m.far || m.shore) && this.tile(x, y) === WATER && this.k.rod()) { const land = Math.floor(m.z[y * m.w + x] / 3); if (land !== 2) return { kind: "water", x, y, land }; }
     return null;
@@ -554,6 +557,7 @@ export class World {
     if (m.fire) { const [fx, fy] = m.fire; up.push([(fy + 1) * T - 2, () => put(fire(f), fx * T - 4, fy * T - 10)]); glow.push([fx * T + 16, fy * T + 8, 120 + f * 5, "255,170,80", .5]); }
     const shade = (x, y, r) => { g.fillStyle = "rgba(16,18,43,.28)"; g.fillRect(Math.round(x - r - cx), Math.round(y - 3 - cy), r * 2, 4); g.fillRect(Math.round(x - r + 3 - cx), Math.round(y - 5 - cy), r * 2 - 6, 8); };
     const party = this.party, close = party ? Math.max(0, 1 - Math.hypot(this.s.x - 60, this.s.y - 50) / 34) : 0;
+    if (!this.s.far) { up.push([(CUP[1] + 1) * T - 2, () => { shade(CUP[0] * T + 16, CUP[1] * T + 29, 15); cupTable(g, Math.round(CUP[0] * T - cx), Math.round(CUP[1] * T - cy), t, calm); }]); glow.push([CUP[0] * T + 16, CUP[1] * T - 4, 40, "255,226,140", .3]); }
     if (party) dress(g, cx, cy, T, t, calm, up, glow);
     for (const p of this.folk()) if (p.x > x0 - 3 && p.x < x1 + 2 && p.y > y0 - 2 && p.y < y1 + 3) {
       const near = Math.abs(p.x - this.s.x) + Math.abs(p.y - this.s.y) === 1, d = near ? (p.x < this.s.x ? "right" : p.x > this.s.x ? "left" : p.y < this.s.y ? "down" : "up") : p.d;
