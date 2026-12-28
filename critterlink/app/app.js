@@ -5,6 +5,7 @@ import { World, person, dressed, thing, fits, furnPic, LANDS, LOOKS } from "./wo
 import { FURN, FORSALE, ROOMS, OWN, CAP, LOCKED, PALSAYS, NELLSAYS, PAGES } from "./rooms.js";
 import { ITEMS, BERRIES, OUTFITS, JOBS, CHEST } from "./jobs.js";
 import { Camps, GIFTS, cleanCamp, hex } from "./camps.js";
+import { Skills, shield, USES } from "./skills.js";
 import { Games } from "./games.js";
 import { Odds, VERA, LIMIT } from "./odds.js";
 import { Vale, ROMY, PRICE, petals } from "./rose.js";
@@ -87,18 +88,22 @@ function homePage() {
   ${S.event ? `<p class="small">${EVENT[S.event]}</p>` : ""}
   <div class="row"><button data-act="feed"${S.food >= 100 ? " disabled" : ""}>Feed</button><button data-act="play">Play</button><button data-act="games">Games</button></div></div>`;
 }
-const MOVE = ["", "attacks", "guards", "uses its special"];
+const MOVE = ["", "attacks", "guards", "uses its special"], EFFECT = ["It's burning hotter.", "Its bark hardens.", "It's crackling with charge.", "It feels better.", "The other one's gone dim."];
+const lists = {}, skills = new Skills({ s: () => world.s, list: el => lists[el] ??= JSON.parse(eng.str(x.skill_list(el))), usual: lv => { const u = x.skill_usual(lv); return [0, 4, 8, 12].map(b => u >> b & 15).filter(Boolean); }, save: () => keepWorld() });
+const nrg = n => n ? `${n} energy` : "Free", beats = (a, b) => a > 3 || b > 3 ? 0 : (a + 1) % 4 === b ? 1 : (b + 1) % 4 === a ? -1 : 0;
+const state = q => [q[0] && "Burning", q[1] && "Weakened", q[2] && "Tough", q[3] > 0 ? "Fired up" : q[3] < 0 && "Dimmed", q[4] && "Charged"].filter(Boolean).join(", ");
 function fightPage() {
-  const f = S.fight, show = fx.hp || f.hp, side = (c, k, cls) => `<div class="side ${cls}"><h2>${esc(c.n)}</h2><p>Level ${c.lv} <span class="${EL[c.el]}">${EL[c.el]}</span></p><div class="bar" style="--c:var(--${show[k] * 4 < f.max[k] ? "bad" : "green"})" role="meter" aria-label="${esc(c.n)}'s health" aria-valuenow="${show[k]}" aria-valuemin="0" aria-valuemax="${f.max[k]}"><i style="width:${Math.round(100 * show[k] / f.max[k])}%${cls ? ";margin-left:auto" : ""}"></i></div><div class="pips" aria-label="Energy ${f.en[k]} of 3">${[0, 1, 2].map(i => `<i${i < f.en[k] ? ' class="on"' : ""}></i>`).join("")}</div></div>`;
+  const f = S.fight, show = fx.hp || (f.step === 2 && startHp) || f.hp, en = fx.en || (f.step === 2 && startEn) || f.en, st1 = f.sk && f.step === 0 ? f.sk.st.map(state) : ["", ""], side = (c, k, cls) => `<div class="side ${cls}"><h2>${esc(c.n)}</h2><p>Level ${c.lv} <span class="${EL[c.el]}">${EL[c.el]}</span></p><div class="bar" style="--c:var(--${show[k] * 4 < f.max[k] ? "bad" : "green"})" role="meter" aria-label="${esc(c.n)}'s health" aria-valuenow="${show[k]}" aria-valuemin="0" aria-valuemax="${f.max[k]}"><i style="width:${Math.round(100 * show[k] / f.max[k])}%${cls ? ";margin-left:auto" : ""}"></i></div><div class="pips" aria-label="Energy ${en[k]} of 3">${[0, 1, 2].map(i => `<i${i < en[k] ? ' class="on"' : ""}></i>`).join("")}</div>${st1[k] ? `<p class="small state">${st1[k]}</p>` : ""}</div>`;
   let t, b;
   if (f.step === 3) {
     const n = esc(f.them.n), who = duel ? esc(duel.name) : "", j = { 0: "Your team and box are full, so it wandered off.", 1: `${n} joined your team!`, 2: `${n} went to your box.`, 3: `${n} is looking at you. Ask it along?`, 4: `${n} slipped back into the brush.` };
     t = f.lost ? `${esc(f.who)} has gone. Nobody won.` : f.npc ? (f.won ? `You beat ${who}!` : `${who} won this one.`) : f.won ? "You win!" : f.wild ? "It got away this time." : "Good fight. They won this one.";
     b = `<p>${f.lost ? "" : f.wild && !f.npc && f.won ? j[f.joined] + " " : ""}${f.xp ? "+" + f.xp + " XP" : ""}${f.ranked && !f.lost && f.rank ? `, rank ${f.rank < 0 ? "" : "+"}${f.rank}` : ""}</p>${f.joined === 3 && f.won && f.wild && !f.npc ? `<div class="row"><button data-act="keep" data-i="0">Let it go</button><button class="main" data-act="keep" data-i="1">Ask it along</button></div>` : `<button class="main" data-act="fclose">Done</button>`}`;
   } else {
-    t = f.step === 2 ? fx.say || "" : f.step === 1 ? `Waiting for ${esc(f.who)}` : `Round ${f.round}. Pick a move${f.wild ? "" : ", " + Math.max(0, f.left) + " s"}`;
+    t = f.step === 2 ? (fx.turn === f.turn && fx.say) || "&nbsp;" : f.step === 1 ? `Waiting for ${esc(f.who)}` : `Round ${f.round}. Pick a move${f.wild ? "" : ", " + Math.max(0, f.left) + " s"}`;
     const d = f.step === 0 ? "" : " disabled";
-    b = `<div class="row moves"><button data-act="move" data-i="1"${d}>Attack<span>A quick hit</span></button><button data-act="move" data-i="2"${d}>Guard<span>Half damage</span></button><button data-act="move" data-i="3"${d || (f.special ? "" : " disabled")}>Special<span>Uses 2 energy</span></button></div>`;
+    if (f.sk) b = `<div class="four">${f.sk.set.map((id, i) => { if (!id) return ""; const q = skills.one(f.me, id), m = q.pw ? beats(q.el, f.them.el) : 0, no = f.en[0] < q.cost || (id === 9 && f.sk.wind); return `<button class="el-${EL[q.el]}" data-act="move" data-i="${16 + id}"${d || (no ? " disabled" : "")}>${q.n}<span>${id === 9 && f.sk.wind ? "Used" : nrg(q.cost)}${m > 0 ? ", strong" : m < 0 ? ", weak" : ""}</span></button>`; }).join("")}</div><button class="guard" data-act="move" data-i="${16 + 15}"${d}>Guard<span>Blocks, and builds energy</span></button>`;
+    else b = `<div class="row moves"><button data-act="move" data-i="1"${d}>Attack<span>A quick hit</span></button><button data-act="move" data-i="2"${d}>Guard<span>Half damage</span></button><button data-act="move" data-i="3"${d || (f.special ? "" : " disabled")}>Special<span>Uses 2 energy</span></button></div>`;
   }
   return `<div class="head">${side(f.me, 0, "")}${side(f.them, 1, "right")}</div><div class="soil low"><p class="tell" role="status">${t}</p>${b}</div>`;
 }
@@ -163,7 +168,7 @@ function morePage() {
   <h2>Notifications</h2>${bellSwitch()}
   <h2>Record</h2><p>${S.wins} won and ${S.losses} lost against friends. ${S.tier[0] + S.tier.slice(1).toLowerCase()} rank, ${S.rank} points.</p>
   ${installer ? `<button class="main" data-act="install" style="margin-top:20px;width:100%">Add to Home Screen</button>` : ""}
-  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.28 (85a5)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
+  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.28 (28d7)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
   <button class="quiet" data-act="restoreOn" style="padding-left:0">Bring back critters from a backup code</button></div>`;
 }
 
@@ -189,6 +194,7 @@ function overlay() {
   if (S.link === 6) return sheet(`${esc(S.linkName)} typed your code`, `<p>Is that who you gave it to? You'll be able to chat, battle and trade.</p><button class="main" data-act="linkyes">Yes, link us</button><button data-act="linkno">No</button>`);
   if (S.link === 2) return sheet(`This is ${esc(S.linkName)}'s code`, `<p>Link with them? They get asked too.</p><button class="main" data-act="linkyes">Link</button><button data-act="linkno">Cancel</button>`);
   if (ask && ask.cup) return cupPage();
+  if (ask && ask.atk) return attackPage();
   if (ask && ask.rose) return rosePage();
   if (ask && ask.bag) return bagPage();
   if (ask && ask.shop) return shopPage();
@@ -204,7 +210,7 @@ function overlay() {
     let b = "";
     if (k[0] === "t") b = `<button class="main" data-act="lead" data-i="${i}">Take out with you</button><button data-act="tobox" data-i="${i}">Put in the box</button>`;
     if (k[0] === "b") b = `<div><p>Lives in ${lives(c.d) ? WHERE[lives(c.d)].toLowerCase() : "the box: your rooms are full"}</p><div class="row" style="margin-top:8px">${[["home", "House"], ["den", "Critter room"], ["yard", "Yard"]].map(([id, t]) => `<button data-act="livein" data-i="${id}" aria-pressed="${lives(c.d) === id}"${lives(c.d) === id ? " disabled" : ""}>${t}</button>`).join("")}</div></div>` + `<button class="main" data-act="toteam" data-i="${i}"${S.team.length >= 5 ? " disabled" : ""}>${S.team.length >= 5 ? "Your team is full" : "Bring to the team"}</button>${ask.sure ? `<button data-act="letgo" data-i="${i}">Yes, let ${esc(c.n)} go for good</button>` : `<button class="quiet" data-act="sure">Let it go</button>`}`;
-    return sheet(esc(c.n), `<div class="swap"><div>${img(c)}<br>${STAGE[c.st] || "Adult"}, ${kind(c).toLowerCase()}<br>“${esc(nick(c))}” <button class="quiet" data-act="renick" style="padding:0 6px;min-height:36px">Change</button></div></div>${c.hp ? `<div class="meters">${meter("Health", 100 * c.hp / max, "green")}${meter("Attack", 100 * c.atk / max, "ember")}${meter("Guard", 100 * c.def / max, "tide")}${meter("Speed", 100 * c.spd / max, "gold")}</div>` : ""}${b}<button class="quiet" data-act="close">Close</button>`);
+    return sheet(esc(c.n), `<div class="swap"><div>${img(c)}<br>${STAGE[c.st] || "Adult"}, ${kind(c).toLowerCase()}<br>“${esc(nick(c))}” <button class="quiet" data-act="renick" style="padding:0 6px;min-height:36px">Change</button></div></div>${c.hp ? `<div class="meters">${meter("Health", 100 * c.hp / max, "green")}${meter("Attack", 100 * c.atk / max, "ember")}${meter("Guard", 100 * c.def / max, "tide")}${meter("Speed", 100 * c.spd / max, "gold")}</div>` : ""}${world && c.d && k !== "dex" ? `<div><h2>Attacks</h2><p>${skills.of(c).m.map(id => esc(skills.one(c, id).n)).join(", ")}</p><button data-act="attacks" data-i="${c.d}" style="margin-top:8px;width:100%">Choose its attacks</button></div>` : ""}${b}<button class="quiet" data-act="close">Close</button>`);
   }
   return "";
 }
@@ -244,7 +250,7 @@ function put(el, k, html) { if (last[k] === html) return false; last[k] = html; 
 function mode() { return !S ? "" : apple && !installed && !keep.get("clHere") && S.egg && !S.taps ? "install" : restoring || !line.ticket ? "lock" : S.egg ? "egg" : S.fight ? "fight" : raids && raids.r ? (raids.fight ? "raid" : "hall") : S.wild ? "wild" : tab; }
 let pageKey = "";
 function render() {
-  S = eng.state();
+  S = eng.state(); if (world && S.fight && skills.arm(S.fight, x)) S = eng.state();
   S.news.forEach(n => { const f = tab === "friends" && !S.fight && S.friends[friend]; if (!f || !n.startsWith(f.n + ": ")) toast(n); });
   if (saves.failed && !render.told) { render.told = true; toast("This phone couldn't save. Free up some space, or you may lose progress."); }
   if (friend >= 0 && !S.friends[friend]) friend = -1;
@@ -375,6 +381,7 @@ function raidDraw(t, by) {
     if (hp[k] <= 0 && !hit) { pose = 7; pt = rx["down" + k] ? t - rx["down" + k] : (rx["down" + k] = t, 0); if (pt > 2600) return; } else if (hp[k] > 0) rx["down" + k] = 0;
     if (calm.matches && pose === 1) pt = 1500;
     put1(x.draw(c.skin, k === n ? 3 : c.st, pose, pt, size, 0, dir, 0, burst), cx, y);
+    if (show && k < n && hp[k] > 0 && v.acts.some((q, i) => q.m === 2 && q.by === k && (i < Math.floor(dtAll / SHOW) || q === a))) { const g = stage.getContext("2d", SOFT); g.save(); g.translate(cx, y); g.scale(.64, .64); shield(g, 0, 0, t, hit && a.f & 16 ? (dt - 330) / 500 : -1, calm.matches); g.restore(); }
   };
   const far = Math.max(-30, 60 - by);  // (little room above the ground: nobody's head goes off the top)
   one(v.boss, n, W * .71, by + 2, 136, -1);
@@ -446,7 +453,7 @@ function layout() {
   const r = $("app").getBoundingClientRect();
   const probe = tabs.hidden ? 60 : tabs.offsetHeight || 60;
   at.W = r.width; at.H = r.height;
-  const m = mode(), low = { install: 306, lock: restoring ? 290 : 322, egg: 190, fight: 190, raid: 246, wild: 190 }[m];  // how much soil the controls need
+  const m = mode(), low = { install: 306, lock: restoring ? 290 : 322, egg: 190, fight: S.fight && S.fight.sk ? (S.fight.sk.set[2] ? 288 : 224) : 190, raid: 246, wild: 190 }[m];  // how much soil the controls need
   at.lay = m + restoring;
   at.ground = Math.round((r.height - (low ? low + safeBottom() : probe + 176) - 68) / 4) * 4;
   scene.width = Math.ceil(r.width / 4); scene.height = Math.ceil(r.height / 4);
@@ -464,11 +471,11 @@ function put1(p, cx, bottom) {  // the creature the core just drew, standing her
 const ACT = 1250;
 function fightDraw(t, by) {
   const f = S.fight, g = stage.getContext("2d", SOFT);
-  if (f.turn !== fx.turn) { fx.turn = f.turn; if (f.step === 2) { fx.acts = f.acts; fx.i = 0; fx.from = t; } else fx.acts = null; }
+  if (f.turn !== fx.turn) { fx.turn = f.turn; if (f.step === 2) { fx.acts = f.acts; fx.i = 0; fx.from = t; fx.say = ""; } else fx.acts = null; }
   let a = null, dt = 0, end = false;
   if (fx.acts) {
     dt = t - fx.from; fx.i = Math.floor(dt / ACT); dt %= ACT;
-    if (fx.i < fx.acts.length) a = fx.acts[fx.i]; else { end = true; if (!f.over || t - fx.from > ACT * fx.acts.length + 1100) { fx.acts = null; fx.hp = null; x.shown(); render(); return; } }
+    if (fx.i < fx.acts.length) a = fx.acts[fx.i]; else { end = true; if (!f.over || t - fx.from > ACT * fx.acts.length + 1100) { fx.acts = null; fx.hp = fx.en = null; x.shown(); render(); return; } }
   }
   const before = fx.i > 0 && fx.acts ? fx.acts[Math.min(fx.i, fx.acts.length) - 1].hp : null;
   if (fx.acts) {
@@ -476,28 +483,37 @@ function fightDraw(t, by) {
     if (a && cue !== fx.cue) {
       fx.cue = cue;
       const el = (a.by ? f.them : f.me).el;
-      if (!landed) snd.fx(a.m === 3 ? "special" : "attack", el);
+      if (!landed && a.by === 0 && f.sk && a.m !== 6 && a.m !== 2) skills.use(a.id);
+      if (a.m === 2 || a.m === 5) { if (!landed) snd.fx(a.m === 2 ? "guard" : a.heal ? "eat" : "special", el); }
+      else if (a.m === 6) { if (landed) snd.fx("weak"); }
+      else if (!landed) snd.fx(a.m === 3 ? "special" : "attack", el);
       else snd.fx(a.f & 1 ? "miss" : a.f & 16 ? "guard" : a.f & 4 || a.m === 3 ? "strong" : a.f & 8 ? "weak" : "hit");
     }
     if (!fx.acts.length && fx.cue !== fx.turn) { fx.cue = fx.turn; snd.fx("guard"); }
     if (end && f.over && fx.cue !== "end" + fx.turn) { fx.cue = "end" + fx.turn; snd.fx("faint"); }
     fx.hp = landed ? a.hp : before || startHp;
-    if (a) {
+    if (f.sk) fx.en = landed ? a.en : fx.i > 0 && fx.acts.length ? fx.acts[Math.min(fx.i, fx.acts.length) - 1].en : startEn;
+    if (a && (f.sk || a.m === 2)) {
+      const c = a.by ? f.them : f.me, o = a.by ? f.me : f.them, nm = q => (f.me.n !== f.them.n ? "" : q === f.them ? "The other " : "Your ") + esc(q.n), hit = `${a.dmg} damage${a.f & 2 ? ", a perfect hit" : ""}${a.f & 4 ? ", super strong" : a.f & 8 ? ", not very strong" : ""}${a.f & 16 ? ", blocked" : ""}.`;
+      fx.say = a.m === 6 ? `${nm(o)} is still burning.${landed ? ` ${a.dmg} damage.` : ""}` : a.m === 2 ? `${nm(c)} guards.` : `${nm(c)} uses ${skills.one(c, a.id).n}.${!landed ? "" : a.f & 1 ? " It missed!" : a.m === 5 ? ` ${a.heal ? `+${a.heal} health.` : EFFECT[c.el]}` : ` ${hit}${a.heal ? ` +${a.heal} health.` : ""}`}`;
+    } else if (a) {
       const who = a.by ? f.them : f.me, d = a.f & 1 ? " It missed!" : ` ${a.dmg}${a.f & 2 ? ", a perfect hit" : ""}${a.f & 4 ? ", super strong" : a.f & 8 ? ", not very strong" : ""}${a.f & 16 ? ", blocked" : ""}.`;
       fx.say = (f.me.n !== f.them.n ? "" : a.by ? "The other " : "Your ") + esc(who.n) + " " + MOVE[a.m] + "." + (landed ? d : "");
     } else fx.say = fx.acts.length ? fx.say : "You both guard.";
-  } else { fx.hp = null; startHp = f.hp; }
+  } else { fx.hp = fx.en = null; if (f.step !== 2) { startHp = f.hp; startEn = f.en; } }
   const lost = f.over || f.step === 3 ? (f.hp[0] <= 0 ? 0 : f.hp[1] <= 0 ? 1 : -1) : -1;
   [f.me, f.them].forEach((c, k) => {
     const dir = k ? -1 : 1; let pose = 1, pt = t + k * 900, burst = -1;
-    if (a && a.by === k) { pose = 4; pt = Math.min(dt, 639); }
-    if (a && a.by !== k && dt > 330) { const u = dt - 330; if (a.f & 1) { if (u < 460) { pose = 6; pt = u; } } else if (u < 520) { pose = 5; pt = u; if (a.m === 3) burst = (k ? f.me : f.them).el; } else if (a.m === 3 && u < 690) { pose = 5; pt = u; burst = (k ? f.me : f.them).el; } }
+    if (a && a.by === k && a.m === 5) { if (dt > 200 && dt < 890) burst = a.el, pt = dt - 200; }
+    else if (a && a.by === k && a.m !== 2 && a.m !== 6) { pose = 4; pt = Math.min(dt, 639); }
+    if (a && a.by !== k && a.m !== 2 && a.m !== 5 && dt > 330) { const u = dt - 330, big = a.m === 3 || a.m === 6; if (a.f & 1) { if (u < 460) { pose = 6; pt = u; } } else if (u < (big ? 690 : 520)) { pose = 5; pt = u; if (big) burst = a.el ?? (k ? f.me : f.them).el; } }
     if (lost === k && (end || f.step === 3)) { pose = 7; pt = end ? t - fx.from - ACT * fx.acts.length : 5000; }
     if (calm.matches && pose === 1) { pose = 1; pt = 1500; }
     put1(x.draw(c.skin, c.st, pose, pt, 96, 0, dir, 0, burst), stage.width * (k ? .74 : .26), by + (k ? 1 : 8));
+    if (fx.acts && fx.acts.some((q, i) => q.m === 2 && q.by === k && (i < fx.i || (i === fx.i && dt > 120))) && !(lost === k && end)) shield(g, stage.width * (k ? .74 : .26), by + (k ? 1 : 8), t, a && a.by !== k && a.f & 16 && dt > 330 ? (dt - 330) / 500 : -1, calm.matches);
   });
 }
-let startHp = null;
+let startHp = null, startEn = null;
 let drawn = 0;
 function frame(t) {
   requestAnimationFrame(frame);
@@ -518,7 +534,7 @@ function frame(t) {
   stage.style.visibility = scene.style.visibility = on ? "" : "hidden";
   if (!on || t - drawn < (calm.matches && m !== "fight" && m !== "raid" ? 500 : 45)) return;
   drawn = t;
-  if (at.lay !== m + restoring) { layout(); render(); }
+  if (at.lay !== m + restoring) { layout(); render(); if (mode() !== m) return; }  // (something ended just then)
   const biome = S.place ? S.place.biome : 0, min = S.place && S.place.zone === 18 ? 30 : +(debug.get("min") || S.min), bi = +(debug.get("biome") || biome), key = [bi, Math.floor(min / 10), at.W, at.H].join();
   if (key !== at.key) {
     const p = paint(scene, bi, min, at.ground / 4);
@@ -913,6 +929,25 @@ function startCamps() {
     came: l => { const C = world.s.camp; for (const g of l) { if (g.k === "rose") vale.v.r += g.c; if (g.k) world.s.bag[g.k] = Math.min(99, (world.s.bag[g.k] || 0) + g.c); C.book = [[today(), g.by, g.k, g.c, g.note], ...C.book].slice(0, 20); } came.push(...l); C.news = came.slice(-20); keepWorld(); } });
   came = (Array.isArray(world.s.camp.news) ? world.s.camp.news : []).filter(g => g && typeof g.by === "string" && (!g.k || ITEMS[g.k]));  // (what came just before the app was closed)
 }
+// ---- attacks: choosing four, and learning new ones ----
+const everyone = () => [S.lead, ...S.team, ...eng.json("box_json")];
+function attackPage() {
+  const c = everyone().find(q => q.d === ask.atk); if (!c) return "";
+  const e = skills.of(c), l = skills.list(c), row = q => { const on = e.m.includes(q.id), open = q.lv <= c.lv, n = e.u[q.id] || 0, r = skills.rank(c, q.id);
+    return `<button class="item atk" data-act="atk1" data-i="${q.id}" aria-pressed="${on}"${open ? "" : " disabled"}><span class="grow"><b>${q.n}</b>${q.t}<br><span class="small dim">${open ? `<span class="${EL[q.el]}">${q.id === 1 || q.id === 3 || q.id === 6 || q.id === 9 ? "plain" : EL[q.el]}</span>${q.pw ? `, power ${q.pw * 10}` : ""}, ${nrg(q.cost).toLowerCase()}.<br>Rank ${r}${r < 5 ? `, next in ${USES[r] - n} uses` : ", the best there is"}` : `Learns it at level ${q.lv}`}</span></span><span class="tick">${on ? "In" : ""}</span></button>`; };
+  return sheet(`${esc(c.n)}'s attacks`, `<p>Pick up to four to take into battle. Guard's always there too. An attack gets stronger the more it's used.</p><div>${l.map(row).join("")}</div><p class="small dim">Battles against friends, and raids, still use Attack, Guard and Special. In the cup, everyone brings the same kind of set.</p><button class="main" data-act="close">Done</button>`);
+}
+const learned = [];
+function learnBeat() {
+  if (window.test && window.test.mute) return;  // (tests that are about something else)
+  if (!world || S.egg || S.fight || S.with) return; learned.push(...skills.news([S.lead, ...S.team])); if (Object.keys(world.s.sk || {}).length >= 90) skills.prune(everyone());
+  if (talk || ask || picker || S.wild || S.link || (raids && raids.r) || (games && games.on) || world.fish || !over.hidden || $("wipe") || !["world", "home", "critters"].includes(mode())) return;
+  if (!world.s.got.sk) { world.s.got.sk = 1; keepWorld(); if (S.lead.lv >= 4) { learned.length = 0; const c = S.lead; talk = { name: "New: attacks to choose", pic: img(c), say: `${esc(c.n)} now has its own attacks, and learns more as it levels up. It takes four into a battle: ${skills.of(c).m.map(id => skills.one(c, id).n).join(", ")}.`, no: "OK", more: [["See and choose", () => { ask = { atk: c.d }; }, 1]] }; render(); return; } }
+  const q = learned.shift(); if (!q) return; const c = everyone().find(o => o.d === q.d); if (!c) return; const a = skills.one(c, q.id), nm = esc(c.n); snd.fx("found");
+  if (q.room) talk = { name: `${nm} learned ${a.n}!`, pic: img(c), say: `${a.t}. ${nrg(a.cost)}.`, no: "Nice" };
+  else talk = { name: `${nm} can learn ${a.n}`, pic: img(c), say: `${a.t}. ${a.pw ? `Power ${a.pw * 10}, ` : ""}${nrg(a.cost).toLowerCase()}. It already has four. Which one should make room?`, no: "Keep the four it has", more: skills.of(c).m.map(id => [skills.one(c, id).n, () => { skills.swap(c.d, id, q.id); toast(`${c.n} has ${a.n} ready`); }]) };
+  render();
+}
 // ---- Valentine's Day ----
 function startVale() {
   vale = new Vale({ s: () => world.s, on: () => S.event === 4, year: () => new Date().getFullYear(), play: (l, then, last) => shore.play(l, then, last), talk: t => { talk = t; }, say, save: keepWorld, fx: n => snd.fx(n),
@@ -1132,6 +1167,7 @@ const acts = {
     snd.fx("meet"); snd.want = "rival"; ask = null;
     wipe(() => { const o = m.t[m.b.length % m.t.length]; if (x.cup_fight(q[0], q[1], o[0], o[1])) { cup.begin(m, +i); duel = { cup: 1, name: m.n }; } else { toast("Finish what you're doing first"); ask = { cup: m.k }; } });
   },
+  attacks(d) { ask = { atk: +d }; }, atk1(id) { const c = everyone().find(q => q.d === ask.atk), no = c && skills.toggle(c, +id); if (no) { snd.fx("no"); toast(no); } },
   bag() { ask = { bag: 1 }; }, log() { ask = { log: 1 }; },
   livein(id) { moveIn(ask.c, id); },
   buy(k) { const s = world.s, c = k === "honeycake" ? 12 : k === "rod" ? 30 : FURN[k].c; if (s.coins < c) return; s.coins -= c; if (k === "honeycake") s.bag[k] = (s.bag[k] || 0) + 1; else if (k === "rod") s.rod = 1; else s.home.own[k] = owned(k) + 1; keepWorld(); snd.fx("coin"); toast(k === "honeycake" ? "A honey cake, still warm" : k === "rod" ? "A fishing rod! Face some water and tap Fish." : `${FURN[k].n}: at your place now`); },
@@ -1141,7 +1177,7 @@ const acts = {
   talkyes() { const t = talk; talk = null; t.go(); }, talkno() { const t = talk; talk = null; if (t && t.go2) t.go2(); },
   keep(i) { x.keep(+i); snd.fx(+i ? "join" : "tap"); if (+i && [1, 2].includes(now().fight?.joined)) tally("keep"); }, wear(i) { world.s.look = +i; keepWorld(); },
   wfight(i) { x.wild_fight(+i); }, wpick() { pickOne("Who goes?", true, i => x.wild_fight(i)); }, wleave() { x.wild_leave(); },
-  move(i) { snd.fx("tap"); x.move(+i); }, fclose() { const f = S.fight; x.fight_close(); if (f.wild && !f.npc && f.won) { tally("beat"); earn(3 + (f.them.lv >> 2)); } if (f.npc && duel) afterDuel(!!f.won); else duel = null; },
+  move(i) { snd.fx("tap"); x.move(+i); }, fclose() { const f = S.fight; for (const [n, r] of skills.end(f)) toast(`${n} is now rank ${r}`); x.fight_close(); if (f.wild && !f.npc && f.won) { tally("beat"); earn(3 + (f.them.lv >> 2)); } if (f.npc && duel) afterDuel(!!f.won); else duel = null; },
   renick() { ask.nick = 1; }, nickback() { ask.nick = 0; },
   nickset() { const s = world && world.s, c = ask.c, v = val("nickIn").replace(/[\u0000-\u001f]/g, "").slice(0, 14).trim(); if (!s) return; const all = [S.lead, ...S.team, ...eng.json("box_json")].map(q => String(q.d)); for (const d of Object.keys(s.nick)) if (!all.includes(d)) delete s.nick[d]; if (v && v !== c.nick) s.nick[c.d] = v; else delete s.nick[c.d]; keepWorld(); ask.nick = 0; },
   critter(k) { const c = k === "lead" ? S.lead : k[0] === "t" ? S.team[+k.slice(1)] : eng.json("box_json")[+k.slice(1)]; ask = { k, c }; },
@@ -1198,7 +1234,7 @@ function beat() {
   if (bell && !document.hidden) { bell.turn(S.friends); if (cameFrom) goFrom(); }
   if (world) partyBeat();
   if (shore && shore.c === 0 && !world.s.got.shore && mode() === "world" && !talk && !ask && !picker && !S.with && over.hidden && !world.s.in && !world.s.far && !$("wipe")) { world.s.got.shore = 1; keepWorld(); say("The village", "Corvin's by the fire, walking up and down. He's got something on his mind, and he keeps looking round for you."); render(); }
-  if (world) cupBeat();
+  if (world) { cupBeat(); learnBeat(); }
   if (raids) { raids.tick(eng.now()); raids.turn(eng.now(), S.friends); raidCalls(); }
   if (camps && world && !document.hidden) { camps.turn(eng.now(), S.friends, world.s.camp); visitors(); }
   if (newer && !(raids && raids.r) && !talk && !ask && !picker && !S.fight && !S.with && !S.wild && !S.link && !(games && games.on) && !(world && world.fish) && !S.egg) { newer = false; talk = { name: "There's a new version", say: "It's ready to go. Your critters stay just as they are.", no: "Later", more: [["Open it now", () => { x.tick(); if (world) keepWorld(); location.reload(); }, 1]] }; render(); }
