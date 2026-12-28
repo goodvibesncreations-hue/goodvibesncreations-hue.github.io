@@ -50,6 +50,7 @@ export function makeMap() {
   for (let i = 0; i < 6; i++) road([HUB[ring[i]][0], HUB[ring[i]][1] + 1], [HUB[ring[i + 1]][0], HUB[ring[i + 1]][1] + 1], i + 3);
   road([62, 50], [GATE[0], GATE[1] + 1], 2);
   [[51, 44], [65, 43], [50, 53], [66, 54]].forEach(([x, y], i) => { free(x, y); build(x, y, 4, 3, 10 + i); });
+  if ([...Array(12).keys()].every(i => [NONE, BLOOM, TREE, BRUSH].includes(m.t[at(61 + i % 4, 42 + (i >> 2))]))) build(61, 42, 4, 3, 14);  // The Long Odds
   for (const b of m.builds) if (b.kind >= 10) for (const i of [1, 2]) m.t[at(b.x + i, b.y + b.h)] = PATH;
   for (let y = 48; y <= 52; y++) for (let x = 57; x <= 63; x++) if (m.t[at(x, y)] !== SOLID) m.t[at(x, y)] = PATH;
   m.fire = [60, 50]; m.t[at(60, 50)] = SOLID;
@@ -276,11 +277,12 @@ function house(b) {
   return once("h" + b.kind + b.s, () => art(b.w * 16, b.h * 16 + 22, p => {
     const w = b.w * 16, h = b.h * 16 + 22, r = rnd(b.s + 3);
     if (b.kind === 4) { const wall = ["#59628f", "#6b5f86", "#4d6a86"][b.s % 3], top = 4 + b.s % 14; p(1, top, w - 2, h - top, wall); p(1, top, w - 2, 9, "#8d91b8"); p(1, top + 9, w - 2, 2, "#3a3f63"); p(6, top + 2, 8, 4, "#70749a"); for (let y = top + 15; y < h - 12; y += 9) for (let x = 6; x < w - 8; x += 10) p(x, y, 5, 5, r() > .45 ? "#facc48" : "#33365a"); p(w / 2 - 4, h - 11, 8, 11, "#2a2c4c"); return; }
-    const roof = [["#d9553f", "#b03f33"], ["#3f8fc4", "#2f6ea8"], ["#7a5bb0", "#5d4590"], ["#4f9152", "#3a7340"]][b.kind - 10];
+    const roof = [["#d9553f", "#b03f33"], ["#3f8fc4", "#2f6ea8"], ["#7a5bb0", "#5d4590"], ["#4f9152", "#3a7340"], ["#5a2f66", "#43214e"]][b.kind - 10];
     p(4, 30, w - 8, h - 30, "#f3e3c8"); p(4, h - 6, w - 8, 6, "#c9ad86"); for (let y = 0; y < 26; y++) p(Math.max(0, 9 - y * .5) | 0, 6 + y, w - 2 * (Math.max(0, 9 - y * .5) | 0), 1, y % 6 === 5 ? roof[1] : roof[0]); p(w - 16, 0, 6, 10, "#86727a");
     p(w / 2 - 5, h - 17, 10, 17, "#6b4a36"); p(w / 2 + 2, h - 9, 1, 2, "#facc48"); for (const x of [10, w - 20]) { p(x, h - 25, 10, 9, "#6b4a36"); p(x + 1, h - 24, 8, 7, "#ffe9a0"); p(x + 4, h - 24, 1, 7, "#6b4a36"); }
     if (b.kind === 11) { for (let x = 4; x < w - 4; x += 8) { p(x, h - 32, 4, 7, "#f0f0fa"); p(x + 4, h - 32, 4, 7, "#d9553f"); } p(22, 13, 20, 11, "#5f3d24"); p(23, 14, 18, 9, "#ffe9a0"); p(29, 16, 6, 5, "#d99a4a"); p(29, 15, 6, 2, "#ffd45c"); }  // the shop
     if (b.kind === 13) { p(22, 13, 20, 11, "#5f3d24"); p(23, 14, 18, 9, "#ffe9a0"); p(26, 16, 6, 5, "#7a2f2a"); p(32, 16, 6, 5, "#7a2f2a"); p(27, 16, 5, 4, "#fff"); p(32, 16, 5, 4, "#fff"); }  // the reading room
+    if (b.kind === 14) { p(16, 11, 32, 14, "#28304f"); p(17, 12, 30, 12, "#7a1f3c"); for (let i = 0; i < 8; i++) { p(18 + i * 4, 12, 2, 1, "#facc48"); p(18 + i * 4, 23, 2, 1, "#facc48"); } p(20, 15, 6, 6, "#fff"); p(21, 16, 1, 1, "#28304f"); p(24, 19, 1, 1, "#28304f"); p(29, 15, 6, 6, "#facc48"); p(31, 17, 2, 2, "#fff6d0"); p(38, 15, 6, 6, "#fff"); for (const [a, b] of [[39, 16], [42, 16], [39, 19], [42, 19]]) p(a, b, 1, 1, "#28304f"); }
     if (b.kind === 12) for (const x of [9, w - 21]) { p(x, h - 16, 12, 3, "#6b4a36"); for (let i = 0; i < 4; i++) p(x + 1 + i * 3, h - 18, 2, 2, ["#f06ea0", "#facc48"][i % 2]); }
     if (b.kind === 10) { p(28, 14, 3, 3, "#f0f0fa"); p(33, 14, 3, 3, "#f0f0fa"); p(28, 16, 8, 3, "#f0f0fa"); p(30, 19, 4, 2, "#f0f0fa"); p(31, 21, 2, 1, "#f0f0fa"); } }, true));
 }

@@ -6,6 +6,7 @@ import { FURN, FORSALE, ROOMS, OWN, CAP, LOCKED, PALSAYS, NELLSAYS, PAGES } from
 import { ITEMS, BERRIES, OUTFITS, JOBS, CHEST } from "./jobs.js";
 import { Camps, GIFTS, cleanCamp, hex } from "./camps.js";
 import { Games } from "./games.js";
+import { Odds, VERA, LIMIT } from "./odds.js";
 import { Vale, ROMY, PRICE, petals } from "./rose.js";
 import { Raids, SHOW } from "./raids.js";
 import { Cup, MATCHES, SWEEP, points, endsAt } from "./cup.js";
@@ -156,12 +157,13 @@ function morePage() {
   <p class="small dim" role="status" style="margin-top:8px">${note ? esc(note) : at ? "Last backup " + ago((Date.now() - at) / 1000) + ". It also happens by itself." : "Not backed up yet."}</p>
   <h2>Your look</h2><div class="looks">${LOOKS.map((l, i) => `<button data-act="wear" data-i="${i}" aria-pressed="${world.s.look === i}" aria-label="Look ${i + 1}"><img alt="" src="${lookPic(i)}"></button>`).join("")}</div>
   ${world.s.fits.length ? `<div class="looks fits">${[null, ...world.s.fits].map(f => `<button data-act="dress" data-i="${f || ""}" aria-pressed="${world.s.fit === f}"><img alt="" src="${lookPic(world.s.look, f)}">${f ? OUTFITS[f].n : "My own"}</button>`).join("")}</div>` : `<p class="small dim" style="margin-top:8px">Some of the people you help will give you clothes.</p>`}
+  ${world ? betSwitch() : ""}
   <h2>Sound</h2>${[["clMusic", "Music", 2], ["clNoise", "Sounds", 2]].map(([k, t, d]) => `<div class="row" style="align-items:center;margin-top:8px" role="group" aria-label="${t}"><span style="flex:1.2">${t}</span>${["Off", "Low", "On"].map((n, i) => `<button data-act="loud" data-i="${k},${i}" class="${lvl(k, d) === i ? "main" : ""}" aria-pressed="${lvl(k, d) === i}" aria-label="${t} ${n}">${n}</button>`).join("")}</div>`).join("")}
   <p class="small dim" style="margin-top:8px">${apple ? "Hear nothing? Turn off silent mode on your iPhone, then turn the volume up." : "Hear nothing? Turn up your phone's media volume."}</p>
   <h2>Notifications</h2>${bellSwitch()}
   <h2>Record</h2><p>${S.wins} won and ${S.losses} lost against friends. ${S.tier[0] + S.tier.slice(1).toLowerCase()} rank, ${S.rank} points.</p>
   ${installer ? `<button class="main" data-act="install" style="margin-top:20px;width:100%">Add to Home Screen</button>` : ""}
-  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.28 (ff36)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
+  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.28 (85a5)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
   <button class="quiet" data-act="restoreOn" style="padding-left:0">Bring back critters from a backup code</button></div>`;
 }
 
@@ -247,7 +249,7 @@ function render() {
   if (saves.failed && !render.told) { render.told = true; toast("This phone couldn't save. Free up some space, or you may lose progress."); }
   if (friend >= 0 && !S.friends[friend]) friend = -1;
   if (world) { const on = S.friends.filter(f => f.on), k = on.map(f => f.i + (f.c ? "," + f.c.skin + f.c.st : "")).join(); if (k !== render.on) { render.on = k; world.setFriends(on.map(f => ({ friend: f.i, name: f.n, c: f.c }))); } }
-  if (games && games.on && (S.fight || (raids && raids.r) || S.egg || mode() === "lock")) games.close();  // a friend's battle has begun
+  if (games && games.on && (S.fight || (raids && raids.r) || S.egg || mode() === "lock")) { if (odds && odds.on) odds.close(); games.close(); }  // a friend's battle has begun
   const m = mode(), key = m + seg + friend;
   listen(m);
   if (m === "fight" && S.fight.step === 3 && !fx.done) { fx.done = true; if (!S.fight.lost) snd.fx(S.fight.won ? "win" : "lose"); }
@@ -507,7 +509,7 @@ function frame(t) {
     if (t - drawn < 24) return;
     drawn = t;
     world.draw(t, +(debug.get("min") || S.min), { calm: calm.matches, pet: walker, partner });
-    let w; const a = world.facing(), b = $("actBtn"); w = a ? { folk: "Talk", friend: "Talk", stone: "Look", sign: "Read", gate: "Look", fire: "Warm up", crate: "Light one", cart: "Look", cup: "Look", boat: "Board", bench: "Look", bush: a.q && ripe(a.q) ? "Pick" : "Look", chest: a.q && world.s.got[a.q.id] ? "Look" : "Open", door: a.id ? "Go in" : "Knock", pal: "Say hi", furn: a.q && a.q[0] === "book" ? "Read" : a.q && OWN.includes(world.s.in) && ["bed", "radio", "snacks", "scope"].includes(a.q[0]) ? "Use" : "Look", floor: "Place", water: "Fish" }[a.kind] : "";
+    let w; const a = world.facing(), b = $("actBtn"); w = a ? { folk: "Talk", friend: "Talk", stone: "Look", sign: "Read", gate: "Look", fire: "Warm up", crate: "Light one", cart: "Look", cup: "Look", boat: "Board", bench: "Look", bush: a.q && ripe(a.q) ? "Pick" : "Look", chest: a.q && world.s.got[a.q.id] ? "Look" : "Open", door: a.id ? "Go in" : "Knock", pal: "Say hi", furn: a.q && FURN[a.q[0]]?.play ? "Play" : a.q && a.q[0] === "book" ? "Read" : a.q && OWN.includes(world.s.in) && ["bed", "radio", "snacks", "scope"].includes(a.q[0]) ? "Use" : "Look", floor: "Place", water: "Fish" }[a.kind] : "";
     if (world.fish) w = { wait: "Wait", bite: "Pull!", reel: "Hold" }[world.fish.phase];
     $("runBtn").setAttribute("aria-pressed", world.s.run ? "true" : "false");
     if (b.dataset.w !== w) { b.dataset.w = w; b.textContent = w || "Look"; b.className = w ? "on" : ""; b.disabled = !w; }
@@ -666,6 +668,7 @@ const NELLNOW = ["He eats like a man who hasn't eaten since Tuesday. Which he sa
 function indoors(p) {
   if (p.friend !== undefined) { tab = "friends"; friend = p.friend; return; }
   if (p.id === "nadia") { talk = { name: p.name, say: world.s.got.nadia ? "Back again? Good. I dusted things." : "Mind the crates. Everything here's either useful or lovely, and I price them the same way: by guessing.", no: "Just looking", more: [["Buy", () => { ask = { shop: "buy" }; }, 1], ["Sell berries and fish", () => { ask = { shop: "sell" }; }]] }; world.s.got.nadia = 1; return; }
+  if (p.id === "vera") { meetVera(); return; }
   if (p.id === "nell" && shore.letter()) { shore.nell(); return; }
   if (p.id === "nell") { if (shore.c > 9 && world.s.got.nell === today()) { say(p.name, NELLNOW[today() % NELLNOW.length]); return; } if (daily("nell", () => { x.snack(30, 20); gain({ honeycake: 1 }); })) { snd.fx("eat"); talk = { name: p.name, say: NELLSAYS[today() % NELLSAYS.length], got: { honeycake: 1 }, no: "Thanks, Nell" }; } else say(p.name, `You've had yours today. ${esc(S.lead.n)} can lick the spoon.`); return; }
   const lit = [0, 1, 2, 3, 4, 5].filter(i => world.s.lit >> i & 1).length;
@@ -775,6 +778,7 @@ function meetSomeone(a) {
   if (a.kind === "pal") { if (world.s.in === "camp") meetTheirs(a.p); else meetPal(a.p); return; }
   if (a.kind === "water") { castAt(a); return; }
   if (a.kind === "floor") { ask = { place: a }; return; }
+  if (a.kind === "furn" && FURN[a.q[0]].play) { snd.fx("tap"); openOdds(FURN[a.q[0]].play); return; }
   if (a.kind === "furn") { useThing(a.q); return; }
   if (a.kind === "folk" && a.f.story) { shore.meet(a.f); return; }
   if (a.kind === "boat") { if (world.s.far === 2) shore.back(); else shore.board(); return; }
@@ -901,12 +905,13 @@ function visitors() {  // tell me who's been, when there's a quiet moment
   if (!came.length || (raids && raids.r) || talk || ask || S.wild || mode() !== "world" || world.fish) return;
   const got = {}; for (const g of came) if (g.k) got[g.k] = (got[g.k] || 0) + g.c;
   snd.fx("chest"); talk = { name: "At your mailbox", say: came.slice(0, 6).map(g => g.k ? `<b>${esc(g.by)}</b> came by and left ${nice(g.k, g.c)}.${g.note ? ` "${esc(g.note)}"` : ""}` : `<b>${esc(g.by)}</b> stopped by to see your yard.`).join("<br>") + (came.length > 6 ? `<br>And ${came.length - 6} more: it's all in the guest book.` : ""), got: Object.keys(got).length ? got : null, no: "How nice" };
-  came = []; render();
+  came = []; delete world.s.camp.news; keepWorld(); render();
 }
 function startCamps() {
   camps = new Camps(line, { look: myCamp, keep: keepWorld,
     back: o => { world.s.bag[o.k] = (world.s.bag[o.k] || 0) + 1; toast(`${o.to}'s mailbox is full. You've got your ${ITEMS[o.k].n.toLowerCase()} back.`); },
-    came: l => { const C = world.s.camp; for (const g of l) { if (g.k === "rose") vale.v.r += g.c; if (g.k) world.s.bag[g.k] = Math.min(99, (world.s.bag[g.k] || 0) + g.c); C.book = [[today(), g.by, g.k, g.c, g.note], ...C.book].slice(0, 20); } keepWorld(); came.push(...l); } });
+    came: l => { const C = world.s.camp; for (const g of l) { if (g.k === "rose") vale.v.r += g.c; if (g.k) world.s.bag[g.k] = Math.min(99, (world.s.bag[g.k] || 0) + g.c); C.book = [[today(), g.by, g.k, g.c, g.note], ...C.book].slice(0, 20); } came.push(...l); C.news = came.slice(-20); keepWorld(); } });
+  came = (Array.isArray(world.s.camp.news) ? world.s.camp.news : []).filter(g => g && typeof g.by === "string" && (!g.k || ITEMS[g.k]));  // (what came just before the app was closed)
 }
 // ---- Valentine's Day ----
 function startVale() {
@@ -984,15 +989,33 @@ function cupBeat() {
   if (!world.s.got.cup && !(shore && shore.c === 0 && !world.s.got.shore) && S.friends.some(f => f.dev === "phone") && mode() === "world" && !talk && !ask && !picker && !S.with && over.hidden && !world.s.in && !world.s.far && !$("wipe")) { world.s.got.cup = 1; keepWorld(); say("The village", "Somebody's put a table out by the fire, with a gold cup on it. A card says: \"For whoever's best by Saturday night. Friends only.\""); render(); }
 }
 // ---- the games, and the leaderboard ----
-let games = null, sentAt = 0, sentWhat = "", sentBack = null;
+let odds = null, games = null, sentAt = 0, sentWhat = "", sentBack = null;
 async function board(what) {
   const b = world.s.best, me = S.lead, line1 = what === "send" ? { name: S.name, creature: me.n, sp: me.sp, level: me.lv, caught: S.caught, rank: Math.min(9999, S.rank), steps: 0, week: 0, quick: b.quick || 0, snacks: b.snacks || 0, tries: b.tries || 0, maze: b.maze || 0 } : what;
   const body = JSON.stringify(line1); if (body === sentWhat && sentBack && Date.now() - sentAt < 60000) return sentBack;  // (just had it)
   try { const r = await line.ask("score", line.e.id + " " + line.ticket + "\n" + body), t = await r.text(); if (!r.ok) return t.includes("jump") ? t : null; sentWhat = body; sentAt = Date.now(); sentBack = t; return t; } catch (e) { return null; }
 }
-function openGames() {
+function openGames() { needGames(); games.open(); }
+// ---- The Long Odds ----
+let veraSaid = 0, reelPics = null;
+function openOdds(g) {
+  needGames(); if (!line.ticket || S.fight) return;
+  odds ??= new Odds($("arcade"), { coins: () => world.s.coins, pay: n => { world.s.coins -= n; }, win: n => { world.s.coins = Math.min(99999, world.s.coins + n); }, s: () => world.s, save: keepWorld, fx: n => snd.fx(n), toast, pic, calm: () => calm.matches, today, off: () => !!world.s.nobets, closed: () => render(),
+    symbols: () => reelPics ??= [...[2, 24, 47, 61, 88].map(sp => pic(sp, 3)), furnPic("star").toDataURL()], critter: r => JSON.parse(eng.str(x.cup_one(Math.floor(r() * 4294967296) >>> 0, Math.floor(r() * 4)))),
+    prize: k => { if (k !== "plush") { gain({ [k]: 1 }); return k === "honeycake" ? "You got a honey cake!" : `You got ${/^[AEIOU]/.test(ITEMS[k].n) ? "an" : "a"} ${ITEMS[k].n.toLowerCase()}.`; } if (owned("plush") >= 4) { world.s.coins = Math.min(99999, world.s.coins + 25); keepWorld(); return "Another plush! You've got four, so Vera swaps it for 25 coins."; } world.s.home.own.plush = owned("plush") + 1; keepWorld(); return "The plush! You can put it in your house."; } });
+  odds.open(g);
+}
+function meetVera() {
+  const s = world.s, broke = s.coins < 10 && !(s.odds && s.odds.bj) && s.got.vera2 !== today(), first = !s.got.vera; s.got.vera = 1;
+  if (broke) { s.got.vera2 = today(); s.coins += 20; keepWorld(); snd.fx("coin"); say("Vera", "Cleaned out? Happens to the best of them. Here's twenty, on the house. Once a day, mind. Then try the pinball, where it's up to you."); return; }
+  keepWorld(); say("Vera", first ? `Welcome to The Long Odds. It's coins only in here, the sort you find under bushes. Cards, slots and races on this side, cabinets over there. Lose ${LIMIT} in a day and I'll send you home myself.` : VERA[veraSaid++ % VERA.length]);
+}
+function betSwitch() {
+  const s = world.s; return `<h2>Betting games</h2><p>${s.nobets ? "Blackjack, slots and races are off on this phone. The other games still work." : "Blackjack, slots and races at The Long Odds use the game's own coins, never real money. You can switch them off with a code."}</p>
+  <div class="row" style="margin-top:8px"><input id="betCode" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Four-digit code" placeholder="${s.nobets ? "The code" : "Pick a 4-digit code"}" style="flex:1.4"><button data-act="bets">${s.nobets ? "Turn on" : "Turn off"}</button></div>`;
+}
+function needGames() {
   games ??= new Games($("arcade"), { x, S: () => S, pic, esc, fx: (n, k) => snd.fx(n, k), keep: keepWorld, get best() { return world.s.best; }, reward: xp => x.game_reward(xp), feed: n => x.game_feed(n), board });
-  games.open();
 }
 // ---- fishing ----
 let hooked = 0;  // when the line last came out: the tap that ends it isn't a tap on whatever's behind
@@ -1093,6 +1116,11 @@ const acts = {
     const f = S.friends.find(q => q.i === +i), s = world.s; if (!f || !s.bag.rose || rosesLeft(f) <= 0) return;
     const n = val("giftNote"), k = f.n + f.i; if (!--s.bag.rose) delete s.bag.rose; s.camp.gave[k] = [today(), GIFTS - rosesLeft(f) + 1]; keepWorld(); snd.fx("join"); toast(`A rose is on its way to ${f.n}`);
     post("rose", n, { i: f.i, n: f.n }).then(ok => { if (!ok) { gain({ rose: 1 }); toast("That didn't go. You've got your rose back."); } });
+  },
+  bets() {
+    const v = val("betCode"), s = world.s; if (!/^\d{4}$/.test(v)) { toast("The code is four numbers"); return; }
+    if (s.nobets && s.nobets !== v) { snd.fx("no"); toast("That's not the code"); return; }
+    if (s.nobets) delete s.nobets; else s.nobets = v; keepWorld(); toast(s.nobets ? "Betting games are off. Remember the code" : "Betting games are on");
   },
   sign() { world.s.camp.sign = val("signIn"); keepWorld(); toast("Your sign's up"); },
   cup() { ask = { cup: 1 }; cup.turn(2); }, cupback() { ask = { cup: 1 }; },
