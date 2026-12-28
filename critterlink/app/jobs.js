@@ -15,6 +15,7 @@ export const ITEMS = {
   locket: { n: "Star locket", p: "Star lockets", job: true, d: "It's older than the arch looks." },
   starglass: { n: "Star glass", p: "Star glass", job: true, d: "Cold, and very slightly lit. For Ansel's lamps." }, letter: { n: "Ansel's letter", p: "Letters", job: true, d: "On the back of a wiring diagram. For Nell." },
   reply: { n: "Nell's answer", p: "Answers", job: true, d: "For Ansel. It smells of gravy." }, post: { n: "Hester's letter", p: "Letters", job: true, d: "For Agnes, on the Other Shore." },
+  rose: { n: "Rose", p: "Roses", keep: 1, d: "From Romy's cart. Send it to somebody, on Valentine's Day or any other." }, card: { n: "Card with no name", p: "Cards", job: true, d: "It was in Romy's flower cart. It smells of rain." },
   ...FISH, boot: BOOT,
 };
 export const BERRIES = ["sunberry", "reedroot", "firepepper", "pinenut", "wirecorn", "glowcap"];
@@ -22,7 +23,7 @@ export const BERRIES = ["sunberry", "reedroot", "firepepper", "pinenut", "wireco
 export const OUTFITS = {
   birder: { n: "Birdwatcher", w: ["#8a9a5b", "#4a3a33", 6] }, captain: { n: "Ferry captain", w: ["#f0f0fa", "#28304f", 8] }, miner: { n: "Lava miner", w: ["#e0a030", "#3a2529", 7] },
   radio: { n: "Night radio", w: ["#d14f8a", "#33304f", 9] }, lamp: { n: "Lamplighter", w: ["#2fb0a5", "#1f3f52", 5] }, grey: { n: "Grey coat", w: ["#5a5f78", "#28304f", 0] }, stars: { n: "Star cloak", w: ["#3a3584", "#1f1a24", 5, 1] },
-  party: { n: "Party hat", w: ["#4a3aa8", "#1f2547", 10, 1] } };
+  party: { n: "Party hat", w: ["#4a3aa8", "#1f2547", 10, 1] }, evening: { n: "Evening coat", w: ["#8e1f3f", "#1f1a24", 0] } };
 // need: bring these. count: do this many times in that land. to: hand it to this person. drop: these turn up in that land (6: past the arch) once you've said yes.
 export const JOBS = {
   ines: { t: "Pie for one, maybe two", need: { sunberry: 5 }, ask: "I promised myself a pie this weekend. That was also two years ago. Five sunberries would do it. They grow on the bushes, off the road.",

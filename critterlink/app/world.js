@@ -4,6 +4,7 @@ import { FOLK, LANDS, LOOKS, MARO } from "./folk.js";
 import { light } from "./scene.js";
 import { BERRIES, OUTFITS } from "./jobs.js";
 import { AT as CUP, cupTable } from "./cup.js";
+import { ROMY, petals, deck, cart } from "./rose.js";
 import { HOST, CRATE, fireworks, burst, dress } from "./party.js";
 import { FISH, BOOT } from "./story.js";
 import { ROOMS, FURN, DOORS, OWN } from "./rooms.js";
@@ -208,7 +209,7 @@ const fishArt = ([a, b, shape]) => p => {
 export const thing = id => once("i" + id, () => art(18, 18, p => {
   const W2 = "#fff", fi = FISH[id] || (id === "boot" ? BOOT : null);
   if (fi) { fishArt(fi.look)(p); return; }
-  ({ sunberry() { p(5, 6, 8, 8, "#ffb03a"); p(4, 8, 10, 4, "#ffb03a"); p(6, 7, 2, 2, W2); p(8, 3, 2, 3, "#44994a"); p(10, 3, 3, 2, "#79c95c"); }, reedroot() { p(7, 6, 4, 10, "#f3e3c8"); p(8, 14, 2, 3, "#d9c49a"); p(7, 8, 4, 1, "#c9ad86"); p(7, 11, 4, 1, "#c9ad86"); p(5, 2, 2, 5, "#3f9a72"); p(8, 1, 2, 5, "#74cc97"); p(11, 2, 2, 5, "#3f9a72"); },
+  ({ rose() { p(6, 2, 7, 7, "#ce244c"); p(5, 3, 9, 4, "#ce244c"); p(7, 3, 4, 3, "#f6607c"); p(8, 4, 2, 1, "#ffd0d8"); p(9, 9, 1, 8, "#3d7a46"); p(5, 11, 4, 2, "#4f9a52"); p(10, 13, 4, 2, "#4f9a52"); }, card() { p(2, 4, 14, 10, "#28304f"); p(3, 5, 12, 8, "#fff0e4"); p(5, 7, 8, 1, "#b9a89c"); p(5, 9, 6, 1, "#b9a89c"); p(12, 10, 2, 2, "#ce244c"); }, sunberry() { p(5, 6, 8, 8, "#ffb03a"); p(4, 8, 10, 4, "#ffb03a"); p(6, 7, 2, 2, W2); p(8, 3, 2, 3, "#44994a"); p(10, 3, 3, 2, "#79c95c"); }, reedroot() { p(7, 6, 4, 10, "#f3e3c8"); p(8, 14, 2, 3, "#d9c49a"); p(7, 8, 4, 1, "#c9ad86"); p(7, 11, 4, 1, "#c9ad86"); p(5, 2, 2, 5, "#3f9a72"); p(8, 1, 2, 5, "#74cc97"); p(11, 2, 2, 5, "#3f9a72"); },
     firepepper() { p(6, 5, 5, 6, "#ff5a3c"); p(8, 10, 4, 4, "#ff5a3c"); p(11, 13, 3, 2, "#d9402a"); p(7, 6, 1, 3, "#ffb09a"); p(7, 2, 3, 3, "#44994a"); }, pinenut() { p(6, 4, 6, 11, "#a8703f"); p(5, 6, 8, 7, "#a8703f"); for (const y of [6, 9, 12]) p(5, y, 8, 1, "#6b4428"); p(8, 2, 2, 2, "#6b4a36"); },
     wirecorn() { p(6, 3, 6, 11, "#ffe45c"); for (const y of [4, 7, 10]) for (const x of [6, 9]) p(x, y, 2, 2, "#fff6b8"); p(4, 9, 3, 7, "#55905a"); p(11, 9, 3, 7, "#55905a"); p(12, 2, 3, 1, "#6cb6ff"); p(12, 3, 1, 2, "#6cb6ff"); }, glowcap() { p(3, 5, 12, 5, "#5fe0c4"); p(5, 3, 8, 3, "#8ff5dd"); p(6, 4, 2, 2, W2); p(11, 6, 2, 2, W2); p(7, 10, 4, 6, "#e6e0f6"); },
     honeycake() { p(3, 8, 12, 7, "#d99a4a"); p(3, 6, 12, 3, "#ffd45c"); p(5, 9, 2, 3, "#ffd45c"); p(10, 9, 2, 4, "#ffd45c"); p(8, 3, 2, 3, "#f06ea0"); }, plank() { p(1, 6, 16, 6, "#b08355"); p(1, 6, 16, 1, "#d9b07c"); p(3, 9, 8, 1, "#7a5638"); p(14, 8, 1, 1, "#33304f"); }, lavaglass() { p(6, 3, 5, 12, "#ff7a3c"); p(4, 7, 10, 6, "#c8442a"); p(7, 5, 2, 6, "#ffd45c"); },
@@ -356,9 +357,11 @@ export class World {
   }
   tile(x, y) { const m = this.m; return x < 0 || y < 0 || x >= m.w || y >= m.h ? TREE : m.t[y * m.w + x]; }
   settle() { this.tail = [this.s.x, this.s.y, this.s.x, this.s.y]; this.from = [this.s.x, this.s.y]; this.rustle = []; this.moving = 0; }
-  folk() { const g = this.s.in ? null : this.guest(); return this.s.in ? [...this.room.folk, ...this.told()] : [...this.told(), ...(this.s.far ? [] : this.m.folk), ...(this.s.far ? [] : this.friends), ...(g ? [g] : []), ...(this.party ? [HOST] : [])]; }
+  folk() { const g = this.s.in ? null : this.guest(); return this.s.in ? [...this.room.folk, ...this.told()] : [...this.told(), ...(this.s.far ? [] : this.home()), ...(this.s.far ? [] : this.friends), ...(g ? [g] : []), ...(this.party ? [HOST] : this.rose ? [ROMY] : [])]; }
+  home() { const out = this.told().filter(p => p.vale); return out.length ? this.m.folk.filter(p => !out.some(q => q.id === p.id)) : this.m.folk; }  // (whoever's gone dancing isn't where they usually are)
+  get rose() { return !this.s.far && this.k.rose(); }  // Valentine's Day
   get party() { return !this.s.far && this.k.party(); }  // New Year's Eve, in the village
-  crate(x, y) { return !this.s.in && this.party && x === CRATE[0] && y === CRATE[1]; }
+  crate(x, y) { return !this.s.in && (this.party || this.rose) && x === CRATE[0] && y === CRATE[1]; }
   light(now) { (this.shots ??= []).push({ at: now, s: Math.floor(Math.random() * 1e6) }); if (this.shots.length > 6) this.shots.shift(); }
   guest() {  // Corvin, wherever he is today: off the road, with room to walk round him
     const c = this.k.guest(); if (!c || (c.far || 0) !== (+this.s.far || 0)) return null;
@@ -390,7 +393,7 @@ export class World {
     if (m.bench && y === m.bench[1] && (x === m.bench[0] || x === m.bench[0] + 1)) return { kind: "bench" };
     if (m.gate && y === m.gate[1] && (x === m.gate[0] || x === m.gate[0] + 1)) return { kind: "gate" };
     if (m.fire && x === m.fire[0] && y === m.fire[1]) return { kind: "fire" };
-    if (this.crate(x, y)) return { kind: "crate" };
+    if (this.crate(x, y)) return { kind: this.party ? "crate" : "cart" };
     if (this.cup(x, y)) return { kind: "cup" };
     const th = m.things.find(q => q.x === x && q.y === y); if (th) return { kind: th.kind, q: th };
     if ((!m.far || m.shore) && this.tile(x, y) === WATER && this.k.rod()) { const land = Math.floor(m.z[y * m.w + x] / 3); if (land !== 2) return { kind: "water", x, y, land }; }
@@ -559,9 +562,10 @@ export class World {
     const party = this.party, close = party ? Math.max(0, 1 - Math.hypot(this.s.x - 60, this.s.y - 50) / 34) : 0;
     if (!this.s.far) { up.push([(CUP[1] + 1) * T - 2, () => { shade(CUP[0] * T + 16, CUP[1] * T + 29, 15); cupTable(g, Math.round(CUP[0] * T - cx), Math.round(CUP[1] * T - cy), t, calm); }]); glow.push([CUP[0] * T + 16, CUP[1] * T - 4, 40, "255,226,140", .3]); }
     if (party) dress(g, cx, cy, T, t, calm, up, glow);
+    if (this.rose) { deck(g, cx, cy, T, t, calm, up, glow); up.push([(CRATE[1] + 1) * T - 2, () => { shade(CRATE[0] * T + 17, CRATE[1] * T + 29, 18); cart(g, Math.round(CRATE[0] * T - cx), Math.round(CRATE[1] * T - cy)); }]); }
     for (const p of this.folk()) if (p.x > x0 - 3 && p.x < x1 + 2 && p.y > y0 - 2 && p.y < y1 + 3) {
       const near = Math.abs(p.x - this.s.x) + Math.abs(p.y - this.s.y) === 1, d = near ? (p.x < this.s.x ? "right" : p.x > this.s.x ? "left" : p.y < this.s.y ? "down" : "up") : p.d;
-      up.push([(p.y + 1) * T - 2, () => { shade(p.x * T + 16, p.y * T + 29, 12); stand(person(party && Math.hypot(p.x - 60, p.y - 50) < 13 ? [...p.look.slice(0, 4), 10] : p.look, d, 0), p.x * T - 2, p.y * T - 18); const mk = p.friend !== undefined ? "#60c46e" : p.hi ? this.k.mark(p) : null; if (mk) { const o = calm ? 0 : Math.round(2 * Math.sin(t / 300)); g.fillStyle = "#1b1f3b"; g.fillRect(p.x * T + 11 - cx, p.y * T - 36 + o - cy, 10, 14); g.fillStyle = mk; g.fillRect(p.x * T + 14 - cx, p.y * T - 34 + o - cy, 4, 6); g.fillRect(p.x * T + 14 - cx, p.y * T - 26 + o - cy, 4, 2); } }]);
+      up.push([(p.y + 1) * T - 2, () => { shade(p.x * T + 16, p.y * T + 29, 12); stand(person(party && Math.hypot(p.x - 60, p.y - 50) < 13 ? [...p.look.slice(0, 4), 10] : p.look, d, 0), p.x * T - 2 + (p.sway && !calm ? Math.round(3 * Math.sin(t / 640)) : 0), p.y * T - 18); const mk = p.friend !== undefined ? "#60c46e" : p.hi || p.id === "romy" || p.id === "maro" ? this.k.mark(p) : null; if (mk) { const o = calm ? 0 : Math.round(2 * Math.sin(t / 300)); g.fillStyle = "#1b1f3b"; g.fillRect(p.x * T + 11 - cx, p.y * T - 36 + o - cy, 10, 14); g.fillStyle = mk; g.fillRect(p.x * T + 14 - cx, p.y * T - 34 + o - cy, 4, 6); g.fillRect(p.x * T + 14 - cx, p.y * T - 26 + o - cy, 4, 2); } }]);
       if (p.friend !== undefined) up.push([(p.y + 1) * T - 4, () => partner(g, p, (p.x + (p.d === "left" ? 1 : p.d === "right" ? -1 : 1)) * T + 16 - cx, p.y * T + 28 - cy)]);
     }
     if (tx !== X || ty !== Y) up.push([ty + T - 2.5, () => { shade(tx + 16, ty + 29, 14); pet(g, tx + 16 - cx, ty + 30 - cy, walk); }]);
@@ -583,6 +587,7 @@ export class World {
       fireworks(g, w, h * .62, t, close > .3 ? n + 1 : 1, calm, s => this.k.bang(s, close > .3 ? 1 : .35), this.lit ??= [], 4);
       for (const q of this.shots || []) { const u = (t - q.at) / 2600, x = CRATE[0] * T + 16 - cx, y0 = CRATE[1] * T - cy, y1 = Math.max(60, y0 - 210); if (u < 0 || u > 1) continue; if (u < .3) { const v = u / .3; g.fillStyle = "#fff6d0"; g.fillRect(Math.round(x + 2 * Math.sin(v * 20)), Math.round(y0 + (y1 - y0) * v), 4, 8); g.fillStyle = "#ffa03c"; g.fillRect(Math.round(x), Math.round(y0 + (y1 - y0) * v + 10), 2, 12); } else { if (!q.bang) { q.bang = 1; this.k.bang(q.s, 1.2); } burst(g, x, y1, (u - .3) / .7, q.s, 130, 4); } }
     }
+    if (this.rose) petals(g, w, h, t, calm);
     this.tackle(cx, cy, t, calm);
   }
   holder(t, X, Y, calm) {  // it's still up there, going round: a shape made of stars
@@ -592,7 +597,7 @@ export class World {
   }
   // what the sky's doing over a land: changes on the hour, the same for everybody
   weather(land, now = Date.now()) {
-    if (land === 0 && this.party) return null;  // (Fizz has arranged for a clear night)
+    if (land === 0 && (this.party || this.rose)) return null;  // (Fizz has arranged for a clear night)
     if (this.s.far || (this.s.in && !ROOMS[this.s.in].out)) return null;
     const h = Math.floor(now / 3600000), r = hash(h % 100003, land, 95), mo = new Date(now).getMonth(), wet = [.24, .3, 0, .24, .34, 0][land], cold = mo === 11 || mo < 2;
     if (r < wet) return cold && (land === 0 || land === 3) ? "snow" : "rain";

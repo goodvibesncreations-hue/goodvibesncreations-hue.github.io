@@ -6,6 +6,7 @@ import { FURN, FORSALE, ROOMS, OWN, CAP, LOCKED, PALSAYS, NELLSAYS, PAGES } from
 import { ITEMS, BERRIES, OUTFITS, JOBS, CHEST } from "./jobs.js";
 import { Camps, GIFTS, cleanCamp, hex } from "./camps.js";
 import { Games } from "./games.js";
+import { Vale, ROMY, PRICE, petals } from "./rose.js";
 import { Raids, SHOW } from "./raids.js";
 import { Cup, MATCHES, SWEEP, points, endsAt } from "./cup.js";
 import { fireworks, clock, FIZZ } from "./party.js";
@@ -22,7 +23,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 let newer = false;
-let cup = null, shore = null, bell = null, raids = null, eng, x, saves, line, backup, S = null, tab = "world", world = null, talk = null, duel = null, seg = "team", friend = -1, picker = null, ask = null, note = "", lockSay = "", restoring = false, installer = null;
+let vale = null, cup = null, shore = null, bell = null, raids = null, eng, x, saves, line, backup, S = null, tab = "world", world = null, talk = null, duel = null, seg = "team", friend = -1, picker = null, ask = null, note = "", lockSay = "", restoring = false, installer = null;
 
 // ---- pictures for lists ----
 const pics = new Map();
@@ -45,7 +46,7 @@ const item = (c, act, i, more = "") => `<button class="item" data-act="${act}" d
 
 // ---- pages ----
 const meter = (t, v, c) => `<div class="meter"><span>${t}</span><div class="bar" style="--c:var(--${c})" role="meter" aria-label="${t}" aria-valuenow="${Math.round(v)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.max(0, Math.min(100, Math.round(v)))}%"></i></div></div>`;
-const EVENT = ["", "Meteor shower tonight: space critters are about", "Christmas: rare critters are out in their hats", "New Year's Eve: Jubilion is out there until sunrise"];
+const EVENT = ["", "Meteor shower tonight: space critters are about", "Christmas: rare critters are out in their hats", "New Year's Eve: Jubilion is out there until sunrise", "Valentine's Day: Rosalune is out there until midnight"];
 
 function installPage() {
   return `<div class="head"><div><h1>Critterlink</h1><p>Keep it on your Home Screen</p></div></div>
@@ -160,7 +161,7 @@ function morePage() {
   <h2>Notifications</h2>${bellSwitch()}
   <h2>Record</h2><p>${S.wins} won and ${S.losses} lost against friends. ${S.tier[0] + S.tier.slice(1).toLowerCase()} rank, ${S.rank} points.</p>
   ${installer ? `<button class="main" data-act="install" style="margin-top:20px;width:100%">Add to Home Screen</button>` : ""}
-  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.28 (06de)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
+  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.28 (ff36)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
   <button class="quiet" data-act="restoreOn" style="padding-left:0">Bring back critters from a backup code</button></div>`;
 }
 
@@ -186,6 +187,7 @@ function overlay() {
   if (S.link === 6) return sheet(`${esc(S.linkName)} typed your code`, `<p>Is that who you gave it to? You'll be able to chat, battle and trade.</p><button class="main" data-act="linkyes">Yes, link us</button><button data-act="linkno">No</button>`);
   if (S.link === 2) return sheet(`This is ${esc(S.linkName)}'s code`, `<p>Link with them? They get asked too.</p><button class="main" data-act="linkyes">Link</button><button data-act="linkno">Cancel</button>`);
   if (ask && ask.cup) return cupPage();
+  if (ask && ask.rose) return rosePage();
   if (ask && ask.bag) return bagPage();
   if (ask && ask.shop) return shopPage();
   if (ask && ask.log) return logPage();
@@ -219,7 +221,7 @@ function tune(m) {
   if (m === "fight") return S.fight.step === 3 ? null : duel && (duel.rival || duel.cup || duel.story && duel.id !== "stone") ? "rival" : duel && duel.story ? "keeper" : duel && duel.keeper !== undefined ? "keeper" : "battle";
   if (world.s.in) return OWN.includes(world.s.in) && world.s.home.tune || "village";
   if (world.s.far) return world.s.far === 2 ? "shore" : "far";
-  return Math.hypot(world.s.x - 60, world.s.y - 50) < 11 ? S.event === 3 ? "party" : "village" : TUNES[S.place ? S.place.biome : 0];
+  return Math.hypot(world.s.x - 60, world.s.y - 50) < 11 ? S.event === 3 ? "party" : S.event === 4 || (vale && vale.c === 4) ? "slow" : "village" : TUNES[S.place ? S.place.biome : 0];
 }
 function listen(m) {  // after every look at the game
   snd.night = !!S.night;
@@ -505,7 +507,7 @@ function frame(t) {
     if (t - drawn < 24) return;
     drawn = t;
     world.draw(t, +(debug.get("min") || S.min), { calm: calm.matches, pet: walker, partner });
-    let w; const a = world.facing(), b = $("actBtn"); w = a ? { folk: "Talk", friend: "Talk", stone: "Look", sign: "Read", gate: "Look", fire: "Warm up", crate: "Light one", cup: "Look", boat: "Board", bench: "Look", bush: a.q && ripe(a.q) ? "Pick" : "Look", chest: a.q && world.s.got[a.q.id] ? "Look" : "Open", door: a.id ? "Go in" : "Knock", pal: "Say hi", furn: a.q && a.q[0] === "book" ? "Read" : a.q && OWN.includes(world.s.in) && ["bed", "radio", "snacks", "scope"].includes(a.q[0]) ? "Use" : "Look", floor: "Place", water: "Fish" }[a.kind] : "";
+    let w; const a = world.facing(), b = $("actBtn"); w = a ? { folk: "Talk", friend: "Talk", stone: "Look", sign: "Read", gate: "Look", fire: "Warm up", crate: "Light one", cart: "Look", cup: "Look", boat: "Board", bench: "Look", bush: a.q && ripe(a.q) ? "Pick" : "Look", chest: a.q && world.s.got[a.q.id] ? "Look" : "Open", door: a.id ? "Go in" : "Knock", pal: "Say hi", furn: a.q && a.q[0] === "book" ? "Read" : a.q && OWN.includes(world.s.in) && ["bed", "radio", "snacks", "scope"].includes(a.q[0]) ? "Use" : "Look", floor: "Place", water: "Fish" }[a.kind] : "";
     if (world.fish) w = { wait: "Wait", bite: "Pull!", reel: "Hold" }[world.fish.phase];
     $("runBtn").setAttribute("aria-pressed", world.s.run ? "true" : "false");
     if (b.dataset.w !== w) { b.dataset.w = w; b.textContent = w || "Look"; b.className = w ? "on" : ""; b.disabled = !w; }
@@ -526,6 +528,7 @@ function frame(t) {
   if (!calm.matches) at.stars.forEach(([sx, sy], i) => { if (Math.floor(t / 700 + i * 1.7) % 5 === 0) { g.fillStyle = "#fff"; g.fillRect(sx * 2 - 2, sy * 2, 6, 2); g.fillRect(sx * 2, sy * 2 - 2, 2, 6); } });
   if (S.event === 1 && !calm.matches) for (let i = 0; i < 2; i++) { const u = (t / 1600 + i * .5) % 1, k = Math.floor(t / 1600 + i * .5); if (u < .4) { const sx = (k * 73 + i * 40) % W + 40 - u * 160, sy = 10 + (k * 31) % 50 + u * 110; for (let j = 0; j < 8; j++) { g.fillStyle = `rgba(255,236,170,${.9 - j * .11})`; g.fillRect(Math.round(sx + j * 3), Math.round(sy - j * 2), 2, 2); } } }
   if (S.event === 2 && !calm.matches) { g.fillStyle = "rgba(255,255,255,.85)"; for (let i = 0; i < 26; i++) { const sy = (t / (45 + i % 5 * 9) + i * 37) % (at.ground / 2 + 10); g.fillRect(Math.round((i * 53 + 8 * Math.sin(t / 900 + i)) % W), Math.round(sy), 2, 2); } }
+  if (S.event === 4) petals(g, W, at.ground / 2 + 10, t, calm.matches, 16);
   if (S.event === 3 && m !== "install" && m !== "lock") fireworks(g, W, at.ground / 2, t, sparks(), calm.matches);
   if (m === "install" || m === "lock" || m === "egg") { const w = wobble && t - wobble < 420 ? Math.round(5 * Math.sin((t - wobble) / 38) * (1 - (t - wobble) / 420)) : 0; put1(x.draw_egg(S.dna, S.taps, w), W / 2, by + 6); return; }
   if (m === "fight") { fightDraw(t, by); return; }
@@ -568,7 +571,7 @@ function startWorld() {
   try { const u = saves.get("world"); if (u) old = JSON.parse(new TextDecoder().decode(u)); } catch (e) {}
   const grew = old && old.home && !old.home.live;  // (looked at first: the world brings it up to date)
   startShore();
-  world = new World($("world"), { party: () => sparks(), cast: (far, room) => shore.cast(far, room), boat: () => shore.c > 0, lamps: () => shore.c > 8 ? 2 : shore.c > 3 ? 1 : 0, bang: (n, v) => { const now = performance.now(); if (now - bangAt < 260 && v < 1) return; bangAt = now; snd.fx("bang", v); },
+  world = new World($("world"), { party: () => sparks(), rose: () => S.event === 4, cast: (far, room) => [...shore.cast(far, room), ...(vale ? vale.cast(far, room) : [])], boat: () => shore.c > 0, lamps: () => shore.c > 8 ? 2 : shore.c > 3 ? 1 : 0, bang: (n, v) => { const now = performance.now(); if (now - bangAt < 260 && v < 1) return; bangAt = now; snd.fx("bang", v); },
     save: keepWorld,
     zone: z => x.arrive(z),
     guest, rod: () => world && world.s.rod, fishSay, fishEnd,
@@ -580,7 +583,7 @@ function startWorld() {
   }, old);
   world.callPals();
   world.look();
-  startCamps(); startCup();
+  startCamps(); startCup(); startVale();
   const late = old && !old.home ? 20 + 20 * Object.values(world.s.jobs).filter(j => j.done).length + 25 * [0, 1, 2, 3, 4, 5].filter(i => world.s.lit >> i & 1).length : 0;
   if (late) world.s.coins += late;
   if (!old) world.s.coins = 20;
@@ -644,6 +647,7 @@ function useThing(q) {
   if (k === "stove") t = "Something's bubbling. It smells of pepper and patience.";
   if (k === "star") t = "It was carried a very long way, very gently, and put down in front of you. It's warm.";
   if (k === "cup") { const w = cup.c.won, n = w.length; t = `"The Friends' Cup"${n ? `, and underneath, in smaller letters: ${w.slice(-6).map(q => new Date(endsAt(q) - 864e5).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })).join("; ")}` : ""}. ${n > 1 ? `Won ${n} times. ` : ""}${lead} can see itself in it, and approves.`; }
+  if (k === "vase") { const n = vale.v.r; t = n ? `${n === 1 ? "One rose somebody sent you" : `${n} roses people have sent you`}, and they still haven't dropped a petal. ${lead} has tried one.` : `Romy's roses. They still haven't dropped a petal. ${lead} has tried one.`; }
   if (k === "scope") t = shore.c > 8 && S.night ? "Seven stars in a ring now. The last one's closer than it used to be." : S.event === 1 ? "The sky's full of streaks tonight. Something's coming down, and it's waving." : S.night ? "Six stars in a ring, and a seventh, a little way off, on its own." : "It's daytime. You can see Marta, counting something. She's looking back at you.";
   if (k === "radio") { t = "Luz's station comes in clearly. She takes requests."; if (home) more.push(...TUNENAMES.map(([id, n]) => [n, () => { world.s.home.tune = id; keepWorld(); toast(`"This one's for the red roof in the village."`); }, (world.s.home.tune || "village") === id])); }
   if (k === "snacks") { t = "It hums, clunks, and thinks about it."; if (home) more.push(["Press the button", () => { let b, n; if (daily("snacks", () => { b = BERRIES[Math.floor(Math.random() * 6)]; n = 2 + Math.floor(Math.random() * 2); gain({ [b]: n }); })) { snd.fx("chest"); talk = { name: F.n, say: "Clunk.", got: { [b]: n }, no: "Thank you, machine" }; } else say(F.n, "\"Sold out until tomorrow\", says the little light."); }, 1]); }
@@ -711,6 +715,7 @@ function howFar(id) { const J = JOBS[id], j = job(id); if (J.drop && J.drop[2] =
 function tally(what) { for (const id in JOBS) { const c = JOBS[id].count, j = job(id); if (c && j && j.on && c[0] === what && c[1] === landNow() && j.c < c[2]) { j.c++; keepWorld(); toast(j.c < c[2] ? `For ${nameOf(id)}: ${j.c} of ${c[2]}` : `That's all of them. Go and tell ${nameOf(id)}.`); } } }
 // the mark over somebody's head: blue if there's a job to start or finish, gold if they'll battle
 function mark(p) {
+  const v = vale && vale.mark(p); if (v !== undefined) return v; if (p.id === "maro") return null;
   if (p.story || (p.id === "corvin" && shore.corvin())) return shore.mark(p);
   if (p.rival) return p.ch < 4 ? "#ff7a70" : world.s.beat.corvin !== today() ? "#facc48" : null;
   if (p.keeper !== undefined) return world.s.lit >> p.keeper & 1 ? null : "#facc48";
@@ -736,9 +741,10 @@ function takeJob(p) {
 }
 function bagPage() {
   const s = world.s, on = Object.keys(JOBS).filter(id => job(id)?.on), c = S.lead, full = S.food >= 95 && S.joy >= 95, n = Object.values(s.jobs).filter(j => j.done).length;
-  const rows = Object.keys(ITEMS).filter(id => s.bag[id]).map(id => { const I = ITEMS[id]; return `<div class="thing">${icon(id)}<span><b>${I.n}${s.bag[id] > 1 ? " x" + s.bag[id] : ""}</b><span class="small dim">${I.d}</span></span>${I.job || id === "boot" ? "" : `<button data-act="give2" data-i="${id}"${(id === "honeycake" ? S.boost >= 3 : full) ? " disabled" : ""} aria-label="Give ${esc(c.n)} a ${I.n.toLowerCase()}">Give</button>`}</div>`; }).join("");
+  const rows = Object.keys(ITEMS).filter(id => s.bag[id]).map(id => { const I = ITEMS[id]; return `<div class="thing">${icon(id)}<span><b>${I.n}${s.bag[id] > 1 ? " x" + s.bag[id] : ""}</b><span class="small dim">${I.d}</span></span>${I.job || I.keep || id === "boot" ? "" : `<button data-act="give2" data-i="${id}"${(id === "honeycake" ? S.boost >= 3 : full) ? " disabled" : ""} aria-label="Give ${esc(c.n)} a ${I.n.toLowerCase()}">Give</button>`}</div>`; }).join("");
   return sheet("Your bag", `${S.boost ? `<p class="small">Honey cake: ${S.boost} more ${S.boost === 1 ? "battle" : "battles"} hitting harder.</p>` : ""}${rows || `<p>Nothing yet. There are berry bushes off the roads in every land.</p>`}${rows && full ? `<p class="small dim">${esc(c.n)} is too full for berries right now.</p>` : ""}
   ${shore.hint() ? `<h2>The story</h2><p>${shore.hint()}</p>` : ""}
+  ${vale.hint() ? `<h2>The card with no name</h2><p>${vale.hint()}</p>` : ""}
   ${on.length ? `<h2>Jobs</h2>${on.map(id => `<div><b>${JOBS[id].t}</b> <span class="small dim">for ${nameOf(id)}, ${LANDS[world.maps[0].folk.find(p => p.id === id).at[0]]}</span><p class="small">${ready(id) ? `Done. Go back to ${nameOf(id)}.` : JOBS[id].hint + " " + howFar(id) + "."}</p></div>`).join("")}` : `<p class="small dim">${n === 12 ? "Everyone's sorted. For now." : "No jobs on. Look for people with a blue mark."}</p>`}
   ${s.rod ? `<button data-act="log">Fish log</button>` : ""}<button class="main" data-act="close">Close</button>`);
 }
@@ -780,6 +786,7 @@ function meetSomeone(a) {
   if (a.kind === "sign") { say("A signpost", `This road goes to the ${LANDS[a.land]}.`); return; }
   if (a.kind === "fire") { say("The campfire", `${esc(S.lead.n)} stretches out and stares into it. Friends who are online gather here.`, "Call a boss raid", "Leave it", () => findBoss()); return; }
   if (a.kind === "cup") { ask = { cup: 1 }; cup.turn(2); return; }
+  if (a.kind === "cart") { say("Romy's cart", "Red, pink, white, and one bucket marked \"brave\"."); return; }
   if (a.kind === "crate") { snd.fx("rocket"); world.light(performance.now()); return; }
   if (a.kind === "stone") { say(`The ${LANDS[a.land]} stone`, world.s.lit >> a.land & 1 ? "It's warm, and it hums very quietly." : "It's cold and dark, with a ring and three dots carved into it. The keeper beside it is watching you."); return; }
   if (a.kind === "gate") {
@@ -790,6 +797,7 @@ function meetSomeone(a) {
     return;
   }
   const p = a.f;
+  if (vale.meet(p)) return;
   if (p.id === "fizz") { const l = FIZZ[S.ny ? "after" : "before"]; say("Fizz", l[fizzSaid++ % l.length]); return; }
   if (p.rival) { meetCorvin(p); return; }
   if (p.say) { say(p.name, p.say([0, 1, 2, 3, 4, 5].filter(i => world.s.lit >> i & 1).length)); return; }
@@ -867,8 +875,8 @@ async function visitCamp(i) {
     if (t.gave[k]?.[0] !== today()) { t.gave[k] = [today(), 0]; post(null, ""); }  // sign the guest book, once a day
   });
 }
-async function post(k, note1) {  // leave something at the mailbox of the camp I'm in, or just word that I came
-  const C = world.s.camp, c = world.camp, raw = camps.raw(c.i, false); if (!raw || S.friends[c.i]?.n !== c.n) return false;
+async function post(k, note1, c = world.camp) {  // leave something at the mailbox of the camp I'm in, or just word that I came
+  const C = world.s.camp, raw = camps.raw(c.i, false); if (!raw || S.friends[c.i]?.n !== c.n) return false;
   const g = { id: Math.floor(Math.random() * 2 ** 47) + 1, k, c: 1, note: note1 };
   const o = { k, to: c.n, d: await camps.leave(raw, g) }; C.out.push(o); keepWorld(); camps.tried = undefined; return true;
 }
@@ -898,7 +906,21 @@ function visitors() {  // tell me who's been, when there's a quiet moment
 function startCamps() {
   camps = new Camps(line, { look: myCamp, keep: keepWorld,
     back: o => { world.s.bag[o.k] = (world.s.bag[o.k] || 0) + 1; toast(`${o.to}'s mailbox is full. You've got your ${ITEMS[o.k].n.toLowerCase()} back.`); },
-    came: l => { const C = world.s.camp; for (const g of l) { if (g.k) world.s.bag[g.k] = Math.min(99, (world.s.bag[g.k] || 0) + g.c); C.book = [[today(), g.by, g.k, g.c, g.note], ...C.book].slice(0, 20); } keepWorld(); came.push(...l); } });
+    came: l => { const C = world.s.camp; for (const g of l) { if (g.k === "rose") vale.v.r += g.c; if (g.k) world.s.bag[g.k] = Math.min(99, (world.s.bag[g.k] || 0) + g.c); C.book = [[today(), g.by, g.k, g.c, g.note], ...C.book].slice(0, 20); } keepWorld(); came.push(...l); } });
+}
+// ---- Valentine's Day ----
+function startVale() {
+  vale = new Vale({ s: () => world.s, on: () => S.event === 4, year: () => new Date().getFullYear(), play: (l, then, last) => shore.play(l, then, last), talk: t => { talk = t; }, say, save: keepWorld, fx: n => snd.fx(n),
+    item: (k, n) => { const b = world.s.bag; if (n < 0) delete b[k]; else b[k] = Math.min(99, (b[k] || 0) + n); keepWorld(); }, send: () => { ask = { rose: 1 }; },
+    buy: () => { const s = world.s; if (s.coins < PRICE) { say("Romy", "Bit short? Berries sell, over at Nadia's. Love's free. Roses aren't."); return; } s.coins -= PRICE; gain({ rose: 1 }); snd.fx("coin"); vale.meet(ROMY); },
+    prize: () => { const g = { honeycake: 3, outfit: "evening", xp: 150 }; world.s.home.own.vase = Math.max(1, owned("vase")); gain(g); earn(100); snd.fx("win"); talk = { name: "Romy's vase", pic: furnImg("vase"), say: "It's yours, roses and all. You can put it in your house.", got: g, no: "Thank you" }; } });
+}
+const rosesLeft = f => GIFTS - (world.s.camp.gave[f.n + f.i]?.[0] === today() ? world.s.camp.gave[f.n + f.i][1] : 0);
+function rosePage() {
+  const n = world.s.bag.rose || 0, l = S.friends.filter(f => f.dev === "phone");
+  return sheet("Send a rose", `<p>You have ${n ? nice("rose", n) : "no roses left"}.${n || S.event !== 4 ? "" : ` Romy has more, for ${PRICE} coins each.`} It goes straight to your friend's mailbox, with your name on it.</p>
+  ${l.length && n ? `<div><label for="giftNote">What the card says, if you want one</label><input id="giftNote" maxlength="60" autocomplete="off" style="width:100%"></div>` : ""}
+  ${l.map(f => `<div class="thing"><span><b>${esc(f.n)}</b></span><button data-act="sendrose" data-i="${f.i}"${n && rosesLeft(f) > 0 ? "" : " disabled"}>${rosesLeft(f) > 0 ? "Send" : "That's plenty today"}</button></div>`).join("") || `<p>Roses go to friends with the phone app. You can add one on the Friends page.</p>`}<button class="quiet" data-act="close">Done</button>`);
 }
 // ---- the Friends' Cup ----
 function startCup() {
@@ -1067,6 +1089,11 @@ const acts = {
     });
   },
   leave1(k) { const s = world.s, c = world.camp, v = s.camp.gave[c.n + c.i] || [today(), 0], n = val("giftNote"); if (!s.bag[k] || v[1] >= GIFTS) return; if (!--s.bag[k]) delete s.bag[k]; s.camp.gave[c.n + c.i] = [today(), v[1] + 1]; ask = null; snd.fx("join"); toast(`${ITEMS[k].n} left for ${c.n}`); post(k, n).then(ok => { if (!ok) { s.bag[k] = (s.bag[k] || 0) + 1; keepWorld(); } }); },
+  sendrose(i) {
+    const f = S.friends.find(q => q.i === +i), s = world.s; if (!f || !s.bag.rose || rosesLeft(f) <= 0) return;
+    const n = val("giftNote"), k = f.n + f.i; if (!--s.bag.rose) delete s.bag.rose; s.camp.gave[k] = [today(), GIFTS - rosesLeft(f) + 1]; keepWorld(); snd.fx("join"); toast(`A rose is on its way to ${f.n}`);
+    post("rose", n, { i: f.i, n: f.n }).then(ok => { if (!ok) { gain({ rose: 1 }); toast("That didn't go. You've got your rose back."); } });
+  },
   sign() { world.s.camp.sign = val("signIn"); keepWorld(); toast("Your sign's up"); },
   cup() { ask = { cup: 1 }; cup.turn(2); }, cupback() { ask = { cup: 1 }; },
   cuppick(i) { const p = ask.pick, k = p.indexOf(+i); if (k >= 0) p.splice(k, 1); else { if (p.length >= Math.min(3, S.team.length + 1)) p.shift(); p.push(+i); } },
