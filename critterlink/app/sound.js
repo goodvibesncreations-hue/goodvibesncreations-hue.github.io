@@ -94,7 +94,7 @@ export class Sound {
   // ---- noises ----
   fx(name, x = 0) {
     if (!this.c || !this.level.noise || (this.c.state !== "running" && !this.offline)) return;
-    const loud = { tap: 4, no: 3.5, step: 22, brush: 5.5, rustle: 5, talk: 3.5, meet: 3, attack: 16, hit: 2.8, strong: 1.7, weak: 3, miss: 11, guard: 4, special: 3, faint: 3, lose: 1.7, join: 2.4, level: 2.8, evolve: 3, stone: .5, gate: 1.8, msg: 2.2, eat: 9, play: 3, egg: 3, hatch: 2.6, pick: 5, chest: 2.6, found: 2.4, door: 5, coin: 3, cast: 5, plop: 4, bite: 3, reel: 5 }[name] || 1;
+    const loud = { tap: 4, no: 3.5, step: 22, brush: 5.5, rustle: 5, talk: 3.5, meet: 3, attack: 16, hit: 2.8, strong: 1.7, weak: 3, miss: 11, guard: 4, special: 3, faint: 3, lose: 1.7, join: 2.4, level: 2.8, evolve: 3, stone: .5, rocket: 3, bang: 1.6, gate: 1.8, msg: 2.2, eat: 9, play: 3, egg: 3, hatch: 2.6, pick: 5, chest: 2.6, found: 2.4, door: 5, coin: 3, cast: 5, plop: 4, bite: 3, reel: 5 }[name] || 1;
     const o = this.c.createGain(); o.gain.value = loud; o.connect(this.noise); if (!this.offline) setTimeout(() => o.disconnect(), 5000);
     const t = this.c.currentTime + .005, run = (w, notes, d, v, l = d * .9) => notes.forEach((n, i) => n && this.note(o, w, hz(n), t + i * d, l, v, { r: .05 }));
     const N = {
@@ -118,6 +118,7 @@ export class Sound {
       bite: () => { this.shh(o, t, .14, .16, 1300, "bandpass"); run("p25", [84, 91, 84, 91], .06, .13); }, reel: () => this.note(o, "p12", hz(72 + x), t, .03, .07),
       door: () => { this.shh(o, t, .07, .16, 500, "lowpass"); this.note(o, "tri", [160, 90], t + .02, .1, .16); this.shh(o, t + .22, .05, .12, 380, "lowpass"); }, coin: () => { this.note(o, "p25", hz(83), t, .05, .11); this.note(o, "p25", hz(88), t + .06, .22, .11, { r: .1 }); },
       pick: () => { this.shh(o, t, .05, .09, 3000, "bandpass"); run("p25", [79, 86], .06, .07); }, chest: () => { this.note(o, "p50", [110, 180], t, .2, .1); run("p25", [0, 0, 0, 72, 76, 79, 84], .07, .14); }, found: () => run("p12", [84, 91, 96], .08, .13),
+      rocket: () => { this.shh(o, t, .5, .08, 1800, "bandpass", 5200); this.note(o, "sine", [500, 1900], t, .5, .05); }, bang: () => { this.shh(o, t, .7, .3 * (x || 1), 700, "lowpass", 90); this.note(o, "sine", [110, 38], t, .3, .3 * (x || 1)); if (x > .5) for (let i = 0; i < 9; i++) this.shh(o, t + .25 + i * .06 + Math.random() * .04, .03, .05 * x, 5200, "bandpass"); },
       egg: () => { this.shh(o, t, .03, .25, 2600, "bandpass"); this.note(o, "tri", hz(60 + x), t, .05, .2); }, hatch: () => { this.shh(o, t, .25, .3, 3200, "bandpass", 700); run("p25", [0, 67, 71, 74, 79, 83, 86], .09, .15); },
     };
     N[name]?.();

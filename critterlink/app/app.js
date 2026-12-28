@@ -7,6 +7,7 @@ import { ITEMS, BERRIES, OUTFITS, JOBS, CHEST } from "./jobs.js";
 import { Camps, GIFTS, cleanCamp } from "./camps.js";
 import { Games } from "./games.js";
 import { Raids, SHOW } from "./raids.js";
+import { fireworks, clock, FIZZ } from "./party.js";
 import { Bell } from "./bell.js";
 import { png } from "./png.js";
 import { CORVIN, TEAM, CHAPTERS, AFTER, PAGE7, FISH, BOOT } from "./story.js";
@@ -42,7 +43,7 @@ const item = (c, act, i, more = "") => `<button class="item" data-act="${act}" d
 
 // ---- pages ----
 const meter = (t, v, c) => `<div class="meter"><span>${t}</span><div class="bar" style="--c:var(--${c})" role="meter" aria-label="${t}" aria-valuenow="${Math.round(v)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.max(0, Math.min(100, Math.round(v)))}%"></i></div></div>`;
-const EVENT = ["", "Meteor shower tonight: space critters are about", "Christmas: rare critters are out in their hats"];
+const EVENT = ["", "Meteor shower tonight: space critters are about", "Christmas: rare critters are out in their hats", "New Year's Eve: Jubilion is out there until sunrise"];
 
 function installPage() {
   return `<div class="head"><div><h1>Critterlink</h1><p>Keep it on your Home Screen</p></div></div>
@@ -156,7 +157,7 @@ function morePage() {
   <h2>Notifications</h2>${bellSwitch()}
   <h2>Record</h2><p>${S.wins} won and ${S.losses} lost against friends. ${S.tier[0] + S.tier.slice(1).toLowerCase()} rank, ${S.rank} points.</p>
   ${installer ? `<button class="main" data-act="install" style="margin-top:20px;width:100%">Add to Home Screen</button>` : ""}
-  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.27 (97a2)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
+  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.27 (cce5)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
   <button class="quiet" data-act="restoreOn" style="padding-left:0">Bring back critters from a backup code</button></div>`;
 }
 
@@ -214,7 +215,7 @@ function tune(m) {
   if (m === "fight") return S.fight.step === 3 ? null : duel && duel.rival ? "rival" : duel && duel.keeper !== undefined ? "keeper" : "battle";
   if (world.s.in) return OWN.includes(world.s.in) && world.s.home.tune || "village";
   if (world.s.far) return "far";
-  return Math.hypot(world.s.x - 60, world.s.y - 50) < 11 ? "village" : TUNES[S.place ? S.place.biome : 0];
+  return Math.hypot(world.s.x - 60, world.s.y - 50) < 11 ? S.event === 3 ? "party" : "village" : TUNES[S.place ? S.place.biome : 0];
 }
 function listen(m) {  // after every look at the game
   snd.night = !!S.night;
@@ -275,6 +276,23 @@ function render() {
 let toasts = [], toastOn = 0;
 function toast(t) { toasts.push(t); if (!toastOn) nextToast(); }
 function nextToast() { const t = toasts.shift(), el = $("toast"); clearTimeout(toastOn); if (!t) { toastOn = 0; el.className = ""; return; } el.textContent = t; el.className = "on"; toastOn = setTimeout(nextToast, toasts.length ? 1400 : 2600); }
+
+// ---- New Year's Eve ----
+let fizzSaid = 0, counted = 0, bangAt = 0;
+const sparks = () => S.event !== 3 ? 0 : S.ny && S.min < 15 ? 5 : S.mid && S.mid < 60 ? 1 : S.min > 1050 || S.min < 360 ? 3 : 2;  // how many go up at once: hush before midnight, and then everything
+function partyBeat() {
+  let el = $("count"); const m = mode(), show = S.event === 3 && S.mid > 0 && !S.egg && m === "world" && !talk && !ask;
+  if (!el) { el = document.createElement("div"); el.id = "count"; $("app").append(el); }
+  if (show) el.style.top = $("world").clientHeight - 40 + "px";
+  const last = show && S.mid <= 10, now2 = S.ny && S.min === 0 && S.event === 3 && counted && ["world", "home"].includes(m);  // (saw the last ten seconds, and stayed)
+  el.hidden = !show && !now2; el.className = last || now2 ? "big" : ""; if (el.className) el.style.top = "";
+  const txt = now2 ? String(S.ny) : last ? String(S.mid) : show ? `Midnight in ${clock(S.mid)}` : "";
+  if (el.textContent !== txt) { el.textContent = txt; if (last) { snd.fx("tap"); counted = 1; } if (now2) snd.fx("win"); }
+  if (S.ny && world && world.s.ny !== S.ny && !now2 && ["world", "home"].includes(m) && !talk && !ask && !picker && !S.with && !(games && games.on) && !(world.fish) && !$("wipe")) {
+    world.s.ny = S.ny; const g = { honeycake: 3, ...(world.s.fits.includes("party") ? {} : { outfit: "party" }) }; gain(g); world.s.coins = Math.min(99999, world.s.coins + 50); keepWorld(); snd.fx("win");
+    talk = { name: `Happy New Year ${S.ny}!`, say: "Everyone in the village sends their best. Fizz sends a hat, and 50 coins.", got: g, no: "Thank you" }; render();
+  }
+}
 
 // ---- a boss raid with friends ----
 const raidLook = { key: "", v: null };
@@ -478,7 +496,7 @@ function frame(t) {
     if (t - drawn < 24) return;
     drawn = t;
     world.draw(t, +(debug.get("min") || S.min), { calm: calm.matches, pet: walker, partner });
-    let w; const a = world.facing(), b = $("actBtn"); w = a ? { folk: "Talk", friend: "Talk", stone: "Look", sign: "Read", gate: "Look", fire: "Warm up", bush: a.q && ripe(a.q) ? "Pick" : "Look", chest: a.q && world.s.got[a.q.id] ? "Look" : "Open", door: a.id ? "Go in" : "Knock", pal: "Say hi", furn: a.q && a.q[0] === "book" ? "Read" : a.q && OWN.includes(world.s.in) && ["bed", "radio", "snacks", "scope"].includes(a.q[0]) ? "Use" : "Look", floor: "Place", water: "Fish" }[a.kind] : "";
+    let w; const a = world.facing(), b = $("actBtn"); w = a ? { folk: "Talk", friend: "Talk", stone: "Look", sign: "Read", gate: "Look", fire: "Warm up", crate: "Light one", bush: a.q && ripe(a.q) ? "Pick" : "Look", chest: a.q && world.s.got[a.q.id] ? "Look" : "Open", door: a.id ? "Go in" : "Knock", pal: "Say hi", furn: a.q && a.q[0] === "book" ? "Read" : a.q && OWN.includes(world.s.in) && ["bed", "radio", "snacks", "scope"].includes(a.q[0]) ? "Use" : "Look", floor: "Place", water: "Fish" }[a.kind] : "";
     if (world.fish) w = { wait: "Wait", bite: "Pull!", reel: "Hold" }[world.fish.phase];
     $("runBtn").setAttribute("aria-pressed", world.s.run ? "true" : "false");
     if (b.dataset.w !== w) { b.dataset.w = w; b.textContent = w || "Look"; b.className = w ? "on" : ""; b.disabled = !w; }
@@ -499,6 +517,7 @@ function frame(t) {
   if (!calm.matches) at.stars.forEach(([sx, sy], i) => { if (Math.floor(t / 700 + i * 1.7) % 5 === 0) { g.fillStyle = "#fff"; g.fillRect(sx * 2 - 2, sy * 2, 6, 2); g.fillRect(sx * 2, sy * 2 - 2, 2, 6); } });
   if (S.event === 1 && !calm.matches) for (let i = 0; i < 2; i++) { const u = (t / 1600 + i * .5) % 1, k = Math.floor(t / 1600 + i * .5); if (u < .4) { const sx = (k * 73 + i * 40) % W + 40 - u * 160, sy = 10 + (k * 31) % 50 + u * 110; for (let j = 0; j < 8; j++) { g.fillStyle = `rgba(255,236,170,${.9 - j * .11})`; g.fillRect(Math.round(sx + j * 3), Math.round(sy - j * 2), 2, 2); } } }
   if (S.event === 2 && !calm.matches) { g.fillStyle = "rgba(255,255,255,.85)"; for (let i = 0; i < 26; i++) { const sy = (t / (45 + i % 5 * 9) + i * 37) % (at.ground / 2 + 10); g.fillRect(Math.round((i * 53 + 8 * Math.sin(t / 900 + i)) % W), Math.round(sy), 2, 2); } }
+  if (S.event === 3 && m !== "install" && m !== "lock") fireworks(g, W, at.ground / 2, t, sparks(), calm.matches);
   if (m === "install" || m === "lock" || m === "egg") { const w = wobble && t - wobble < 420 ? Math.round(5 * Math.sin((t - wobble) / 38) * (1 - (t - wobble) / 420)) : 0; put1(x.draw_egg(S.dna, S.taps, w), W / 2, by + 6); return; }
   if (m === "fight") { fightDraw(t, by); return; }
   if (m === "raid") { raidDraw(t, by); return; }
@@ -539,7 +558,7 @@ function startWorld() {
   let old = null;
   try { const u = saves.get("world"); if (u) old = JSON.parse(new TextDecoder().decode(u)); } catch (e) {}
   const grew = old && old.home && !old.home.live;  // (looked at first: the world brings it up to date)
-  world = new World($("world"), {
+  world = new World($("world"), { party: () => sparks(), bang: (n, v) => { const now = performance.now(); if (now - bangAt < 260 && v < 1) return; bangAt = now; snd.fx("bang", v); },
     save: keepWorld,
     zone: z => x.arrive(z),
     guest, rod: () => world && world.s.rod, fishSay, fishEnd,
@@ -738,6 +757,7 @@ function meetSomeone(a) {
   if (a.kind === "friend") { tab = "friends"; friend = a.f.friend; return; }
   if (a.kind === "sign") { say("A signpost", `This road goes to the ${LANDS[a.land]}.`); return; }
   if (a.kind === "fire") { say("The campfire", `${esc(S.lead.n)} stretches out and stares into it. Friends who are online gather here.`, "Call a boss raid", "Leave it", () => findBoss()); return; }
+  if (a.kind === "crate") { snd.fx("rocket"); world.light(performance.now()); return; }
   if (a.kind === "stone") { say(`The ${LANDS[a.land]} stone`, world.s.lit >> a.land & 1 ? "It's warm, and it hums very quietly." : "It's cold and dark, with a ring and three dots carved into it. The keeper beside it is watching you."); return; }
   if (a.kind === "gate") {
     const n = [0, 1, 2, 3, 4, 5].filter(i => world.s.lit >> i & 1).length;
@@ -747,6 +767,7 @@ function meetSomeone(a) {
     return;
   }
   const p = a.f;
+  if (p.id === "fizz") { const l = FIZZ[S.ny ? "after" : "before"]; say("Fizz", l[fizzSaid++ % l.length]); return; }
   if (p.rival) { meetCorvin(p); return; }
   if (p.say) { say(p.name, p.say([0, 1, 2, 3, 4, 5].filter(i => world.s.lit >> i & 1).length)); return; }
   if (p.keeper !== undefined && world.s.lit >> p.keeper & 1 && world.s.beat[p.id] === today()) { say(p.name, p.win); return; }
@@ -1015,6 +1036,7 @@ function beat() {
   line.turn(eng.now());
   render();
   if (bell && !document.hidden) { bell.turn(S.friends); if (cameFrom) goFrom(); }
+  if (world) partyBeat();
   if (raids) { raids.tick(eng.now()); raids.turn(eng.now(), S.friends); raidCalls(); }
   if (camps && world && !document.hidden) { camps.turn(eng.now(), S.friends, world.s.camp); visitors(); }
   if (newer && !(raids && raids.r) && !talk && !ask && !picker && !S.fight && !S.with && !S.wild && !S.link && !(games && games.on) && !(world && world.fish) && !S.egg) { newer = false; talk = { name: "There's a new version", say: "It's ready to go. Your critters stay just as they are.", no: "Later", more: [["Open it now", () => { x.tick(); if (world) keepWorld(); location.reload(); }, 1]] }; render(); }

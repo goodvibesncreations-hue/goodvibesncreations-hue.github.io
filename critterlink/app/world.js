@@ -3,6 +3,7 @@
 import { FOLK, LANDS, LOOKS, MARO } from "./folk.js";
 import { light } from "./scene.js";
 import { BERRIES, OUTFITS } from "./jobs.js";
+import { HOST, CRATE, fireworks, burst, dress } from "./party.js";
 import { FISH, BOOT } from "./story.js";
 import { ROOMS, FURN, DOORS, OWN } from "./rooms.js";
 
@@ -255,8 +256,9 @@ function house(b) {
 // people: 16 by 22. f: 0 standing, 1 and 2 walking
 export function person(look, d, f) {
   const [skin, hair, coat, legs, style, star] = look;
-  return once("m" + look.join() + d + f, () => art(18, 24, p0 => {
-    const p = (x, y, w, h, c) => p0(d === "left" ? 18 - (x + 1) - w : x + 1, y + 1, w, h, c), side = d === "left" || d === "right", up = d === "up", b = f ? 0 : 1, shoe = "#1f1a24", dark = "rgba(16,18,43,.22)";
+  const hat = style === 10 ? 7 : 0;  // (room for it above the head)
+  return once("m" + look.join() + d + f, () => art(18, 24 + hat, p0 => {
+    const p = (x, y, w, h, c) => p0(d === "left" ? 18 - (x + 1) - w : x + 1, y + 1 + hat, w, h, c), side = d === "left" || d === "right", up = d === "up", b = f ? 0 : 1, shoe = "#1f1a24", dark = "rgba(16,18,43,.22)";
     if (side) { if (f) { p(4, 17, 3, 3, legs); p(3, 19, 3, 2, shoe); p(9, 17, 3, 3, legs); p(10, 19, 3, 2, shoe); } else { p(6, 17, 4, 3, legs); p(6, 20, 5, 1, shoe); } }
     else { p(4, 17, 3, f === 1 ? 2 : 3, legs); p(4, f === 1 ? 19 : 20, 3, 1, shoe); p(9, 17, 3, f === 2 ? 2 : 3, legs); p(9, f === 2 ? 19 : 20, 3, 1, shoe); }
     p(side ? 5 : 4, 9 + b, side ? 6 : 8, 8, coat); p(side ? 5 : 4, 15 + b, side ? 6 : 8, 2, dark);
@@ -273,6 +275,7 @@ export function person(look, d, f) {
     if (style === 7) { p(3, b, 10, 3, "#facc48"); p(2, 3 + b, 12, 1, "#d9a02a"); if (!up) { p(side ? 10 : 7, b, 2, 2, "#fff"); } }
     if (style === 8) { p(3, b, 10, 3, "#f0f0fa"); p(3, 3 + b, 10, 1, "#28304f"); if (!up) p(side ? 9 : 7, 1 + b, 2, 1, "#facc48"); }
     if (style === 9) { p(4, b - 1, 8, 1, "#33304f"); p(2, 3 + b, 2, 4, "#6cb6ff"); if (!side) p(12, 3 + b, 2, 4, "#6cb6ff"); }
+    if (style === 10) { p(3, b, 10, 2, hair); for (let i = 0; i < 6; i++) p(4 + (i >> 1) + (i & 1), b - 1 - i, 8 - 2 * (i >> 1) - 2 * (i & 1), 1, ["#ff6f91", "#ff6f91", "#fff6d0", "#ff6f91", "#6cd0ff", "#6cd0ff"][i]); p(7, b - 7, 2, 2, "#facc48"); }
     if (star) for (const [x, y] of [[5, 11], [9, 13], [6, 15]]) p(x, y + b, 1, 1, "#ffe9a0");
     if (style === 4) { p(3, b, 10, 3, "#d9553f"); p(3, 2 + b, 10, 1, "#f3e3c8"); }
   }, true));
@@ -320,7 +323,10 @@ export class World {
   get m() { return this.s.in ? this.room : this.maps[this.s.far ? 1 : 0]; }
   tile(x, y) { const m = this.m; return x < 0 || y < 0 || x >= m.w || y >= m.h ? TREE : m.t[y * m.w + x]; }
   settle() { this.tail = [this.s.x, this.s.y, this.s.x, this.s.y]; this.from = [this.s.x, this.s.y]; this.rustle = []; this.moving = 0; }
-  folk() { const g = this.s.in ? null : this.guest(); return this.s.in ? this.room.folk : [...(this.s.far ? [] : this.m.folk), ...(this.s.far ? [] : this.friends), ...(g ? [g] : [])]; }
+  folk() { const g = this.s.in ? null : this.guest(); return this.s.in ? this.room.folk : [...(this.s.far ? [] : this.m.folk), ...(this.s.far ? [] : this.friends), ...(g ? [g] : []), ...(this.party ? [HOST] : [])]; }
+  get party() { return !this.s.far && this.k.party(); }  // New Year's Eve, in the village
+  crate(x, y) { return !this.s.in && this.party && x === CRATE[0] && y === CRATE[1]; }
+  light(now) { (this.shots ??= []).push({ at: now, s: Math.floor(Math.random() * 1e6) }); if (this.shots.length > 6) this.shots.shift(); }
   guest() {  // Corvin, wherever he is today: off the road, with room to walk round him
     const c = this.k.guest(); if (!c || !!c.far !== !!this.s.far) return null;
     const key = c.near.join();
@@ -328,7 +334,7 @@ export class World {
     return { ...c, x: this.stand.x, y: this.stand.y, d: "down" };
   }
   who(x, y) { return this.folk().find(f => f.x === x && f.y === y); }
-  open(x, y) { return !blocked(this.tile(x, y)) && !this.who(x, y); }
+  open(x, y) { return !blocked(this.tile(x, y)) && !this.who(x, y) && !this.crate(x, y); }
   walkable(x, y) { return this.open(x, y) && !this.pals.some(p => p.x === x && p.y === y); }
   setFriends(list) { const spot = [[58, 52], [57, 49], [63, 51], [58, 47], [62, 47], [56, 51], [64, 49], [60, 54]]; this.friends = list.slice(0, spot.length).map((f, i) => ({ ...f, x: spot[i][0], y: spot[i][1], d: ["right", "right", "left", "down", "down", "right", "left", "up"][i], look: LOOKS[(f.name.charCodeAt(0) + f.name.length) % LOOKS.length] })).filter(f => !(f.x === this.s.x && f.y === this.s.y)); }
   facing() {  // what's in front: a person, a stone, a sign, the arch or the fire
@@ -347,6 +353,7 @@ export class World {
     const sg = m.signs.find(q => q.x === x && q.y === y); if (sg) return { kind: "sign", land: sg.land };
     if (y === m.gate[1] && (x === m.gate[0] || x === m.gate[0] + 1)) return { kind: "gate" };
     if (m.fire && x === m.fire[0] && y === m.fire[1]) return { kind: "fire" };
+    if (this.crate(x, y)) return { kind: "crate" };
     const th = m.things.find(q => q.x === x && q.y === y); if (th) return { kind: th.kind, q: th };
     if (!m.far && this.tile(x, y) === WATER && this.k.rod()) { const land = Math.floor(m.z[y * m.w + x] / 3); if (land !== 2) return { kind: "water", x, y, land }; }
     return null;
@@ -438,7 +445,7 @@ export class World {
   drawRoom(t, min, { pet, partner, calm }) {
     const g = this.g, m = this.room, RW = m.w, RH = m.h, w = this.c.width, h = this.c.height, u = this.moving, X = (this.s.x + (this.from[0] - this.s.x) * u) * T, Y = (this.s.y + (this.from[1] - this.s.y) * u) * T, up = [], glow = [];
     const axis = (size, room, at) => room <= size ? Math.round((room - size) / 2) : Math.round(Math.max(0, Math.min(room - size, at + T / 2 - size / 2)));
-    const cx = axis(w, RW * T, X), cy = axis(h, RH * T, Y), put = (im, x, y) => g.drawImage(im, Math.round(x - cx), Math.round(y - cy)), l = light(min);
+    const cx = axis(w, RW * T, X), cy = axis(h, RH * T, Y), put = (im, x, y) => g.drawImage(im, Math.round(x - cx), Math.round(y - cy)), stand = (im, x, y) => put(im, x, y + 48 - im.height), l = light(min);
     const shade = (x, y, r) => { g.fillStyle = "rgba(16,18,43,.25)"; g.fillRect(Math.round(x - r - cx), Math.round(y - 3 - cy), r * 2, 4); g.fillRect(Math.round(x - r + 3 - cx), Math.round(y - 5 - cy), r * 2 - 6, 8); };
     g.imageSmoothingEnabled = false; g.fillStyle = "#12152c"; g.fillRect(0, 0, w, h);
     if (m.out) {  // the yard: grass, a pond, a fence, and the woods behind it
@@ -460,11 +467,11 @@ export class World {
       if (m.exits[0][2] === "out") put(mat(), m.exits[0][0] * T, (RH - 1) * T);
     }
     for (const [k, x, y] of m.furn) { const F = FURN[k], go = () => put(furnPic(k), x * T, (y + F.d) * T - F.h * 2); if (F.flat) go(); else up.push([(y + F.d) * T - 3, () => { shade((x + F.w / 2) * T, (y + F.d) * T - 1, F.w * 14); go(); }]); if (F.glow) glow.push([(x + F.w / 2) * T, (y + F.d) * T - F.h * 1.3, 78]); }
-    for (const p of m.folk) { const near = Math.abs(p.x - this.s.x) + Math.abs(p.y - this.s.y) <= 2, d = !near ? p.d : Math.abs(p.x - this.s.x) > Math.abs(p.y - this.s.y) ? (p.x < this.s.x ? "right" : "left") : p.y < this.s.y ? "down" : "up"; up.push([(p.y + 1) * T - 2, () => { shade(p.x * T + 16, p.y * T + 29, 12); put(person(p.look, d, 0), p.x * T - 2, p.y * T - 18); }]); }
+    for (const p of m.folk) { const near = Math.abs(p.x - this.s.x) + Math.abs(p.y - this.s.y) <= 2, d = !near ? p.d : Math.abs(p.x - this.s.x) > Math.abs(p.y - this.s.y) ? (p.x < this.s.x ? "right" : "left") : p.y < this.s.y ? "down" : "up"; up.push([(p.y + 1) * T - 2, () => { shade(p.x * T + 16, p.y * T + 29, 12); stand(person(p.look, d, 0), p.x * T - 2, p.y * T - 18); }]); }
     for (const p of this.pals) { const x = (p.x + (p.fx - p.x) * p.on) * T, y = (p.y + (p.fy - p.y) * p.on) * T, hop = calm ? 0 : p.on ? Math.abs(Math.sin(p.on * 9.4)) * 5 : p.joy > t ? Math.abs(Math.sin((p.joy - t) / 90)) * 9 : 0; up.push([y + T - 4, () => { shade(x + 16, y + 29, 13); partner(g, { c: p }, Math.round(x + 16 - cx), Math.round(y + 28 - hop - cy)); if (p.joy > t) { g.fillStyle = "#f06ea0"; const a = Math.round(x + 16 - cx), b = Math.round(y - 34 - cy - (calm ? 0 : (1 - (p.joy - t) / 1400) * 10)); g.fillRect(a - 6, b, 4, 4); g.fillRect(a + 2, b, 4, 4); g.fillRect(a - 6, b + 2, 12, 4); g.fillRect(a - 4, b + 6, 8, 2); g.fillRect(a - 2, b + 8, 4, 2); } }]); }
     const tx = (this.tail[2] + (this.tail[0] - this.tail[2]) * u) * T, ty = (this.tail[3] + (this.tail[1] - this.tail[3]) * u) * T;
     if (tx !== X || ty !== Y) up.push([ty + T - 2.5, () => { shade(tx + 16, ty + 29, 14); pet(g, tx + 16 - cx, ty + 30 - cy, u > 0); }]);
-    up.push([Y + T - 2, () => { shade(X + 16, Y + 29, 12); put(person(dressed(LOOKS[this.s.look % LOOKS.length], this.s.fit), this.s.d, u > 0 ? (u > .5 ? 1 + this.foot : 0) : 0), X - 2, Y - 18); }]);
+    up.push([Y + T - 2, () => { shade(X + 16, Y + 29, 12); stand(person(dressed(LOOKS[this.s.look % LOOKS.length], this.s.fit), this.s.d, u > 0 ? (u > .5 ? 1 + this.foot : 0) : 0), X - 2, Y - 18); }]);
     up.sort((a, b) => a[0] - b[0]).forEach(e => e[1]());
     const f = this.facing(); if (f && f.kind === "floor") { g.strokeStyle = "rgba(250,204,72,.8)"; g.lineWidth = 2; g.setLineDash([6, 4]); g.strokeRect(f.x * T - cx + 3, f.y * T - cy + 3, T - 6, T - 6); g.setLineDash([]); }
     if (m.out) {
@@ -478,7 +485,7 @@ export class World {
     const g = this.g, m = this.m, w = this.c.width, h = this.c.height, u = this.moving, X = (this.s.x + (this.from[0] - this.s.x) * u) * T, Y = (this.s.y + (this.from[1] - this.s.y) * u) * T;
     const cx = Math.round(Math.max(0, Math.min(m.w * T - w, X + T / 2 - w / 2))), cy = Math.round(Math.max(0, Math.min(m.h * T - h, Y + T / 2 - h / 2)));
     const x0 = Math.floor(cx / T), y0 = Math.floor(cy / T), x1 = Math.ceil((cx + w) / T), y1 = Math.ceil((cy + h) / T), f = calm ? 0 : Math.floor(t / 420) % 2;
-    const bi = k => m.far ? 6 : Math.floor(m.z[k] / 3), put = (im, x, y) => g.drawImage(im, Math.round(x - cx), Math.round(y - cy)), glow = [];
+    const bi = k => m.far ? 6 : Math.floor(m.z[k] / 3), put = (im, x, y) => g.drawImage(im, Math.round(x - cx), Math.round(y - cy)), stand = (im, x, y) => put(im, x, y + 48 - im.height), glow = [];
     g.imageSmoothingEnabled = false;
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
       const k = y * m.w + x, q = this.tile(x, y), b = bi(k), v = Math.floor(hash(x, y, 70) * 4), px = x * T, py = y * T;
@@ -508,13 +515,15 @@ export class World {
     for (const q of this.finds()) { up.push([(q.y + 1) * T - 4, () => put(lost(f), q.x * T + 2, q.y * T + (calm ? 0 : Math.round(2 * Math.sin(t / 260))))]); glow.push([q.x * T + 16, q.y * T + 14, 44, "255,240,170", .4]); }
     if (m.fire) { const [fx, fy] = m.fire; up.push([(fy + 1) * T - 2, () => put(fire(f), fx * T - 4, fy * T - 10)]); glow.push([fx * T + 16, fy * T + 8, 120 + f * 5, "255,170,80", .5]); }
     const shade = (x, y, r) => { g.fillStyle = "rgba(16,18,43,.28)"; g.fillRect(Math.round(x - r - cx), Math.round(y - 3 - cy), r * 2, 4); g.fillRect(Math.round(x - r + 3 - cx), Math.round(y - 5 - cy), r * 2 - 6, 8); };
+    const party = this.party, close = party ? Math.max(0, 1 - Math.hypot(this.s.x - 60, this.s.y - 50) / 34) : 0;
+    if (party) dress(g, cx, cy, T, t, calm, up, glow);
     for (const p of this.folk()) if (p.x > x0 - 3 && p.x < x1 + 2 && p.y > y0 - 2 && p.y < y1 + 3) {
       const near = Math.abs(p.x - this.s.x) + Math.abs(p.y - this.s.y) === 1, d = near ? (p.x < this.s.x ? "right" : p.x > this.s.x ? "left" : p.y < this.s.y ? "down" : "up") : p.d;
-      up.push([(p.y + 1) * T - 2, () => { shade(p.x * T + 16, p.y * T + 29, 12); put(person(p.look, d, 0), p.x * T - 2, p.y * T - 18); const mk = p.friend !== undefined ? "#60c46e" : p.hi ? this.k.mark(p) : null; if (mk) { const o = calm ? 0 : Math.round(2 * Math.sin(t / 300)); g.fillStyle = "#1b1f3b"; g.fillRect(p.x * T + 11 - cx, p.y * T - 36 + o - cy, 10, 14); g.fillStyle = mk; g.fillRect(p.x * T + 14 - cx, p.y * T - 34 + o - cy, 4, 6); g.fillRect(p.x * T + 14 - cx, p.y * T - 26 + o - cy, 4, 2); } }]);
+      up.push([(p.y + 1) * T - 2, () => { shade(p.x * T + 16, p.y * T + 29, 12); stand(person(party && Math.hypot(p.x - 60, p.y - 50) < 13 ? [...p.look.slice(0, 4), 10] : p.look, d, 0), p.x * T - 2, p.y * T - 18); const mk = p.friend !== undefined ? "#60c46e" : p.hi ? this.k.mark(p) : null; if (mk) { const o = calm ? 0 : Math.round(2 * Math.sin(t / 300)); g.fillStyle = "#1b1f3b"; g.fillRect(p.x * T + 11 - cx, p.y * T - 36 + o - cy, 10, 14); g.fillStyle = mk; g.fillRect(p.x * T + 14 - cx, p.y * T - 34 + o - cy, 4, 6); g.fillRect(p.x * T + 14 - cx, p.y * T - 26 + o - cy, 4, 2); } }]);
       if (p.friend !== undefined) up.push([(p.y + 1) * T - 4, () => partner(g, p, (p.x + (p.d === "left" ? 1 : p.d === "right" ? -1 : 1)) * T + 16 - cx, p.y * T + 28 - cy)]);
     }
     if (tx !== X || ty !== Y) up.push([ty + T - 2.5, () => { shade(tx + 16, ty + 29, 14); pet(g, tx + 16 - cx, ty + 30 - cy, walk); }]);
-    up.push([Y + T - 2, () => { shade(X + 16, Y + 29, 12); put(person(dressed(LOOKS[this.s.look % LOOKS.length], this.s.fit), this.s.d, foots), X - 2, Y - 18); }]);
+    up.push([Y + T - 2, () => { shade(X + 16, Y + 29, 12); stand(person(dressed(LOOKS[this.s.look % LOOKS.length], this.s.fit), this.s.d, foots), X - 2, Y - 18); }]);
     up.sort((a, b) => a[0] - b[0]).forEach(e => e[1]());
     // the time of day, and what glows in it
     const l = m.far ? { tint: [60, 60, 130], k: .35 } : light(min);
@@ -525,10 +534,16 @@ export class World {
       g.globalCompositeOperation = "source-over";
     }
     const sky = this.weather(Math.floor(this.zone / 3)); if (sky) this.sky(t, sky, calm);
+    if (party) {  // over the whole Reach, and best from the square
+      const n = this.k.party();
+      fireworks(g, w, h * .62, t, close > .3 ? n + 1 : 1, calm, s => this.k.bang(s, close > .3 ? 1 : .35), this.lit ??= [], 4);
+      for (const q of this.shots || []) { const u = (t - q.at) / 2600, x = CRATE[0] * T + 16 - cx, y0 = CRATE[1] * T - cy, y1 = Math.max(60, y0 - 210); if (u < 0 || u > 1) continue; if (u < .3) { const v = u / .3; g.fillStyle = "#fff6d0"; g.fillRect(Math.round(x + 2 * Math.sin(v * 20)), Math.round(y0 + (y1 - y0) * v), 4, 8); g.fillStyle = "#ffa03c"; g.fillRect(Math.round(x), Math.round(y0 + (y1 - y0) * v + 10), 2, 12); } else { if (!q.bang) { q.bang = 1; this.k.bang(q.s, 1.2); } burst(g, x, y1, (u - .3) / .7, q.s, 130, 4); } }
+    }
     this.tackle(cx, cy, t, calm);
   }
   // what the sky's doing over a land: changes on the hour, the same for everybody
   weather(land, now = Date.now()) {
+    if (land === 0 && this.party) return null;  // (Fizz has arranged for a clear night)
     if (this.s.far || (this.s.in && !ROOMS[this.s.in].out)) return null;
     const h = Math.floor(now / 3600000), r = hash(h % 100003, land, 95), mo = new Date(now).getMonth(), wet = [.24, .3, 0, .24, .34, 0][land], cold = mo === 11 || mo < 2;
     if (r < wet) return cold && (land === 0 || land === 3) ? "snow" : "rain";

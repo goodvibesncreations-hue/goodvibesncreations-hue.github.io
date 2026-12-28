@@ -178,3 +178,5 @@ input::placeholder { color: #9297c0; }
 .rank { list-style: none; margin: 0; padding: 0; } .rank li { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid #343a70; } .rank i { font: 400 26px/1 Jersey, sans-serif; color: var(--dim); min-width: 28px; } .rank b { flex: 1; min-width: 0; overflow-wrap: anywhere; } .rank .me { color: var(--gold); }
 #arcade:not([hidden]) ~ #toast { top: auto; bottom: calc(88px + var(--safe)); pointer-events: none; }
 .twin { display: block; font-size: 14px; color: var(--dim); }
+#count { position: absolute; left: 0; right: 0; top: calc(92px + env(safe-area-inset-top, 0px)); text-align: center; font-family: Jersey, monospace; font-size: 26px; color: #ffe08a; text-shadow: 0 2px 0 #1b1f3b, 2px 0 0 #1b1f3b, -2px 0 0 #1b1f3b, 0 -2px 0 #1b1f3b; pointer-events: none; }
+#count.big { font-size: 132px; line-height: 1; top: 24%; }

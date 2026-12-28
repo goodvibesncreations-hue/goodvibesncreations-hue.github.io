@@ -17,6 +17,8 @@ export const SONGS = {
     m: "F#5 6,D5 2|B4 4,F#5 4|G5 4,E5 2,B4 2|A#4 6,- 2|F#5 3,G5 1,F#5 2,B5 2|B5 3,A5 1,G5 4|E5 4,C#5 4|A4 2,C#5 2,F#5 4|B5 4,G5 4|F#5 4,D5 4|D5 2,G5 2,B5 4|A#5 4,F#5 4|G5 2,F#5 2,E5 4|D5 2,C#5 2,B4 4|B4 2,D5 2,G5 4|F#5 6,- 2" },
   far: { bpm: 60, lead: "sine", arp: "roll", bass: "soft", drums: 0, echo: 1, ch: "Abmaj7 Bb Abmaj7 Bb Fm7 Cm7 Dbmaj7 Eb Dbmaj7 Eb Cm Fm Dbmaj7 Eb Abmaj7 Abmaj7",
     m: "Eb5 4,C6 4|D6 3,C6 1,Bb5 4|G5 4,Eb5 4|F5 6,- 2|Ab5 3,G5 1,C5 4|Eb5 3,D5 1,G5 4|F5 2,Ab5 2,C6 4|Bb5 6,- 2|C6 4,Ab5 4|Bb5 4,G5 4|G5 2,Eb5 2,C5 4|F5 2,C5 2,Ab4 4|Ab4 2,Db5 2,F5 4|G5 3,F5 1,Eb5 4|Eb5 2,Ab5 2,C6 4|Eb5 6,- 2" },
+  party: { bpm: 126, lead: "p25", arp: "pluck", bass: "walk", drums: 2, ch: "C G Am F C G F G Am Em F C Dm G C G",
+    m: "E5 1,G5 1,C6 2,C6 1,B5 1,G5 2|D5 1,G5 1,B5 2,B5 1,A5 1,G5 2|C5 1,E5 1,A5 2,A5 1,G5 1,E5 2|F5 2,A5 2,C6 3,A5 1|G5 1,C6 1,E6 2,E6 1,D6 1,C6 2|B5 2,D6 2,G5 4|A5 1,A5 1,C6 2,A5 1,F5 1,A5 2|G5 1,A5 1,B5 2,D6 4|C6 3,B5 1,A5 2,E5 2|B5 3,A5 1,G5 2,E5 2|A5 2,C6 2,F5 2,A5 2|G5 3,E5 1,C5 4|D5 1,F5 1,A5 2,D6 2,C6 2|B5 1,D6 1,G5 2,B5 2,D6 2|C6 2,E6 2,G5 2,E6 2|D6 2,B5 2,G5 4" },
   battle: { bpm: 150, lead: "p25", arp: "pulse", bass: "drive", drums: 2, ch: "Am F G Am Am F G E Dm G C F Dm E Am E",
     m: "A5 1,A5 1,C6 1,A5 1,E5 2,G5 2|F5 1,F5 1,A5 1,F5 1,C5 2,F5 2|G5 1,G5 1,B5 1,G5 1,D5 2,G5 2|A5 3,G5 1,E5 4|A5 1,A5 1,C6 1,A5 1,E6 2,C6 2|A5 1,C6 1,F5 2,A5 4|B5 1,D6 1,G5 2,B5 4|G#5 2,B5 2,E6 4|D6 3,C6 1,A5 2,F5 2|B5 3,A5 1,G5 2,D5 2|C6 3,B5 1,G5 2,E5 2|A5 4,C5 2,F5 2|F5 1,A5 1,D6 2,F5 1,A5 1,D6 2|E5 1,G#5 1,B5 2,E5 1,G#5 1,B5 2|A5 2,C6 2,E6 2,C6 2|B5 2,G#5 2,E5 4" },
   keeper: { bpm: 160, lead: "p12", arp: "pulse", bass: "drive", drums: 2, ch: "Dm Dm Bb C Dm Gm A A Bb C Dm Dm Gm A Dm A",
