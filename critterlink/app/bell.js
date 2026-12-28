@@ -5,9 +5,11 @@ const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,
 const un64u = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
 export const NAMES = "cl-bell";  // a cache of its own, that sw.js can read
 export const ringBox = async raw => hex((await sha(raw, "ring")).slice(0, 16));
+export const cupBox = async raw => hex((await sha(raw, "cupbell")).slice(0, 16));
 export class Bell {
   // keep: {get, set}.  raw(i, theirs): what I share with a friend (camps.js)
   constructor(line, keep, raw) { this.l = line; this.keep = keep; this.raw = raw; this.last = ""; this.at = -1e9; this.busy = false; this.say = ""; }
+  week() { return -1; }  // the cup's week, if I'm in it with somebody (app.js)
   get can() { return typeof Notification !== "undefined" && "serviceWorker" in navigator && "PushManager" in window; }
   get on() { return this.can && this.keep.get("clBell") === "1" && Notification.permission === "granted"; }
   get no() { return this.can && Notification.permission === "denied"; }
@@ -18,8 +20,9 @@ export class Bell {
       const p = this.l.e.x.mail_box(f.i); if (!p) continue;
       put(hex(this.l.e.mem().slice(p, p + 16)), "m", f);
       const raw = f.dev === "phone" && this.raw(f.i, true); if (!raw) continue;
-      put(hex((await sha(raw, "gift")).slice(0, 16)), "g", f); put(await ringBox(raw), "r", f);
+      put(hex((await sha(raw, "gift")).slice(0, 16)), "g", f); put(await ringBox(raw), "r", f); put(await cupBox(raw), "c", f);
     }
+    const w = this.week(); if (w >= 0) b.push([hex((await sha(new TextEncoder().encode(this.l.e.id), "cupweek" + w)).slice(0, 16)), "w" + w]);  // in the cup: ring when it's decided
     return { b, names };
   }
   async who(box, friends) { for (const f of friends) if (box && (await this.boxes([f])).b.some(x => x[0].startsWith(box))) return f.i; return -1; }  // which friend a notification was about
@@ -52,7 +55,7 @@ export class Bell {
   async test() { const r = await this.ask({ test: 1 }); return !!r && /^20[0-9]$/.test(r[1]); }
   // Now and then: a new friend, or a phone that gave this app a new address? Tell the server.
   async turn(friends) {
-    const who = friends.map(f => f.i + f.n + f.dev).join(); if (!this.on || this.busy || !this.l.ticket || !this.l.server || (who === this.who && Date.now() - this.at < 43200000) || Date.now() - this.at < 15000) return;
+    const who = friends.map(f => f.i + f.n + f.dev).join() + this.week(); if (!this.on || this.busy || !this.l.ticket || !this.l.server || (who === this.who && Date.now() - this.at < 43200000) || Date.now() - this.at < 15000) return;
     this.busy = true; this.at = Date.now(); try { if (await this.sign(friends, false)) this.who = who; } catch (e) {} finally { this.busy = false; }
   }
   away() { if (this.on && this.l.ticket) this.ask({ away: 1 }, { keepalive: true }); }  // I've put it down: ring from now on

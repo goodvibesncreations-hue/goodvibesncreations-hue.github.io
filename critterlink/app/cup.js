@@ -3,6 +3,7 @@
 // What a friend needs to know (my three, my points) goes in a box only the two of us can read (camps.js: same server, same seals).
 import { FOLK } from "./folk.js";
 import { sha, hex, int } from "./camps.js";
+import { cupBox } from "./bell.js";
 export const MATCHES = 5, SWEEP = 2, KEEP = 4;  // matches a week, extra points for three out of three, how many old weeks go along
 const DAY0 = Date.UTC(2026, 0, 1) / 86400000;
 export const weekOf = ms => Math.floor((Math.floor(ms / 86400000 - 5 / 24) - DAY0 + 4) / 7);  // (the same weeks as the leaderboard's: they turn on Saturday night, US Eastern)
@@ -59,7 +60,7 @@ export class Cup {
   finish() {
     const c = this.c, w = c.w, mine = { n: "You", me: 1, s: this.score, m: c.m.length };
     const l = this.k.friends().map(f => { const o = c.f[f.key]; if (!o) return null; if (o.w === w) return o.m ? { n: f.n, s: o.s, m: o.m } : null; const q = o.old.find(q => q[0] === w); return q ? { n: f.n, s: q[1], m: q[2] } : null; }).filter(Boolean);
-    const res = mine.m ? { w, l: this.rank([mine, ...l]).slice(0, 8), s: mine.s, p: mine.p, tie: l.filter(q => q.s === mine.s).length, of: l.length + 1, won: l.length > 0 && mine.p === 1 && mine.s > 0 } : null;
+    const res = c.t ? { w, l: this.rank([mine, ...l]).slice(0, 8), s: mine.s, p: mine.p, tie: l.filter(q => q.s === mine.s).length, of: l.length + 1, won: l.length > 0 && mine.p === 1 && mine.s > 0 } : null;
     if (mine.m) c.old = [[w, mine.s, mine.m], ...c.old].slice(0, KEEP);
     if (res && res.won) c.won = [...c.won, w].slice(-60);
     Object.assign(c, { w: this.week, t: null, m: [], sent: "" });
@@ -78,9 +79,11 @@ export class Cup {
     try {
       const b = await Promise.all(fr.map(async f => ({ f, mine: await this.keys(f.mine), theirs: await this.keys(f.theirs), a: await C.key(f.mine), z: await C.key(f.theirs) }))), q = {};
       if (push) q.w = (await Promise.all(b.map(async o => [o.mine, await C.seal(o.a.k, this.blob(o.f.key))]))).slice(0, 24);
+      const beat = push ? c.m.filter(m => done(m) && !m.r && m.b.filter(r => r === 1).length > 1 && fr.some(f => f.key === m.k)) : [];
+      if (beat.length) q.k = await Promise.all(beat.map(m => cupBox(fr.find(f => f.key === m.k).mine)));  // (it buzzes, if they want to be told)
       if (look) q.l = b.map(o => o.theirs).slice(0, 24);
       const r = await C.ask(q); this.state = r ? "ok" : "bad"; if (!r) return;
-      if (push) c.sent = mark;
+      if (push) c.sent = mark; beat.forEach(m => { m.r = 1; });
       if (look) {
         const had = c.f; c.f = {};
         for (const o of b) if (had[o.f.key]) c.f[o.f.key] = had[o.f.key];

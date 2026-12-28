@@ -334,6 +334,7 @@ async function app(env, req, now, what) {
 // sealed by the app: this server can't read it. Gifts wait in a box the same way.
 //   w: camps to leave [box, data], data "" takes one away.   r: one camp to read.
 //   l: a list of boxes to read at once (the Friends' Cup keeps one for each friend, in the same table).
+//   k: friends to ring, once it's all put away (I beat their three in the cup).
 //   g: gifts to leave [box, data].   m: gift boxes to look in, a: taken in up to this number.
 const CAMP = { most: 12, days: 90 };
 async function setupCamp(env) {
@@ -344,8 +345,8 @@ async function setupCamp(env) {
 }
 const sealed = (l, most, long, none) => l === undefined ? [] : Array.isArray(l) && l.length <= most && l.every(x => Array.isArray(x) && x.length === 2 && isBox(x[0]) && typeof x[1] === "string" && x[1].length <= long && (/^[A-Za-z0-9+/=]{16,}$/.test(x[1]) || (none && x[1] === ""))) ? l : null;
 async function camp(env, q, now) {
-  const w = q && sealed(q.w, 24, 2200, true), g = q && sealed(q.g, 6, 400), m = q && (q.m || []), a = q && (q.a || []), r = q && q.r, l = q && (q.l || []);
-  if (!w || !g || !Array.isArray(m) || m.length > 24 || !m.every(isBox) || !Array.isArray(a) || !a.every(x => whole(x, 0, 4294967295)) || (r !== undefined && !isBox(r)) || !Array.isArray(l) || l.length > 24 || !l.every(isBox)) return text("ERR bad", 400);
+  const w = q && sealed(q.w, 24, 2200, true), g = q && sealed(q.g, 6, 400), m = q && (q.m || []), a = q && (q.a || []), r = q && q.r, l = q && (q.l || []), k = q && (q.k || []);
+  if (!w || !g || !Array.isArray(m) || m.length > 24 || !m.every(isBox) || !Array.isArray(a) || !a.every(x => whole(x, 0, 4294967295)) || (r !== undefined && !isBox(r)) || !Array.isArray(l) || l.length > 24 || !l.every(isBox) || !Array.isArray(k) || k.length > 5 || !k.every(isBox)) return text("ERR bad", 400);
   const db = env.DB, todo = [];
   m.forEach((box, i) => { if (a[i]) todo.push(db.prepare("DELETE FROM gifts WHERE box = ? AND n <= ?").bind(box, a[i])); });
   for (const [box, data] of w) todo.push(data ? db.prepare("INSERT INTO camps (box, at, data) VALUES (?1, ?2, ?3) ON CONFLICT(box) DO UPDATE SET at = ?2, data = ?3").bind(box, now, data) : db.prepare("DELETE FROM camps WHERE box = ?").bind(box));
@@ -364,7 +365,7 @@ async function camp(env, q, now) {
   catch (e) { if (!/no such table/.test(String(e))) throw e; await setupCamp(env); res = await db.batch(todo); }
   let out = "OK\n";
   const left = g.filter((x, i) => res[first + i * 2 + 1].meta.changes).map(x => x[0]);
-  if (left.length) await later(env, ring(env, [...new Set(left)], now));
+  if (left.length || k.length) await later(env, ring(env, [...new Set([...left, ...k])], now));
   if (g.length) out += "G " + g.map((x, i) => res[first + i * 2].results.length || res[first + i * 2 + 1].meta.changes ? 1 : 0).join("") + "\n";
   if (r) for (const x of res[read].results) out += "C " + Math.max(0, Math.floor((now - x.at) / 1000)) + " " + x.data + "\n";
   if (m.length) for (const x of res[read + (r ? 1 : 0)].results) out += "M " + m.indexOf(x.box) + " " + x.n + " " + Math.max(0, Math.floor((now - x.at) / 1000)) + " " + x.data + "\n";
@@ -395,7 +396,7 @@ async function raid(env, q, id, now) {
 }
 
 // ---- notifications: a phone app that's closed buzzes when there's something in one of its boxes ----
-// The phone says which boxes are its own (messages, gifts, raid calls) and where its maker's push service can
+// The phone says which boxes are its own (messages, gifts, raid calls, cup matches) and where its maker's push service can
 // reach it. The notice only says what kind it is and which box: the phone knows whose that is, this server doesn't.
 //   bell: {} what's needed to sign up.   {ep, p, a, b: [[box, kind]..]} sign up.   off, away, test.
 const BELL = { again: 25000, on: 70000, hosts: /^(web\.push\.apple\.com|[a-z0-9-]+\.push\.apple\.com|fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.notify\.windows\.com)$/ };
@@ -446,6 +447,16 @@ async function ring(env, boxes, now) {
     for (const x of l) try { await push(env, key, x, { k: x.kind, b: x.box.slice(0, 12) }, now, x.kind === "r" ? 600 : 86400); } catch (e) {}
   } catch (e) {}  // (no one's signed up yet, or no luck: the message itself is safe)
 }
+// Sunday morning (a cron trigger: a few runs, a few phones each): the cup's week is over. Kind w52: in the cup, week 52. Rung once.
+async function cupOver(env, now) {
+  try {
+    const l = (await env.DB.prepare("SELECT x.box, b.who, b.ep, b.p, b.a, b.seen FROM bellbox x JOIN bells b ON b.who = x.who WHERE x.kind LIKE 'w%' AND CAST(substr(x.kind, 2) AS INTEGER) < ? LIMIT 8").bind(thisWeek(now)).all()).results;
+    if (!l.length) return;
+    await env.DB.batch(l.map(x => env.DB.prepare("DELETE FROM bellbox WHERE box = ?").bind(x.box)));
+    const key = await bellKey(env);
+    for (const x of l) if (x.seen < now - BELL.on) try { await push(env, key, x, { k: "w", b: "" }, now, 86400); } catch (e) {}
+  } catch (e) {}  // (no one's signed up yet)
+}
 const later = (env, p) => env.later ? env.later(p) : p;
 async function bell(env, q, id, now) {
   if (!q || typeof q !== "object" || Array.isArray(q)) return text("ERR bad", 400);
@@ -461,7 +472,7 @@ async function bell(env, q, id, now) {
   if (q.ep === undefined) return text("OK\n" + key.pub);
   let host = ""; try { const u = new URL(q.ep); if (u.protocol === "https:" && !u.port) host = u.hostname; } catch (e) {}
   if (typeof q.ep !== "string" || q.ep.length > 1000 || !BELL.hosts.test(host) || typeof q.p !== "string" || !/^[A-Za-z0-9_-]{87}$/.test(q.p) || typeof q.a !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(q.a) ||
-    !Array.isArray(q.b) || q.b.length > 60 || !q.b.every(x => Array.isArray(x) && isBox(x[0]) && ["m", "g", "r"].includes(x[1]))) return text("ERR bad", 400);
+    !Array.isArray(q.b) || q.b.length > 60 || !q.b.every(x => Array.isArray(x) && isBox(x[0]) && typeof x[1] === "string" && /^([mgrc]|w\d{1,4})$/.test(x[1]))) return text("ERR bad", 400);
   const todo = [db.prepare("INSERT INTO bells (who, ep, p, a, at, seen) VALUES (?1, ?2, ?3, ?4, ?5, ?5) ON CONFLICT(who) DO UPDATE SET ep = ?2, p = ?3, a = ?4, at = ?5, seen = ?5").bind(id, q.ep, q.p, q.a, now), db.prepare("DELETE FROM bellbox WHERE who = ?").bind(id)];
   for (const [box, kind] of q.b) todo.push(db.prepare("INSERT INTO bellbox (box, who, kind, rang) VALUES (?1, ?2, ?3, 0) ON CONFLICT(box) DO UPDATE SET who = ?2, kind = ?3").bind(box, id, kind));
   await db.batch(todo);
@@ -469,6 +480,7 @@ async function bell(env, q, id, now) {
 }
 
 export default {
+  async scheduled(ev, env) { await cupOver(env, Date.now()); },
   async fetch(req, env, ctx) {
     if (ctx && ctx.waitUntil) env = { DB: env.DB, BOARD_KEY: env.BOARD_KEY, later: p => { ctx.waitUntil(p); } };  // (nobody waits for a notification to go out)
     const url = new URL(req.url), now = Date.now();

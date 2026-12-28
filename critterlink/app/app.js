@@ -160,7 +160,7 @@ function morePage() {
   <h2>Notifications</h2>${bellSwitch()}
   <h2>Record</h2><p>${S.wins} won and ${S.losses} lost against friends. ${S.tier[0] + S.tier.slice(1).toLowerCase()} rank, ${S.rank} points.</p>
   ${installer ? `<button class="main" data-act="install" style="margin-top:20px;width:100%">Add to Home Screen</button>` : ""}
-  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.28 (11f4)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
+  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.28 (06de)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
   <button class="quiet" data-act="restoreOn" style="padding-left:0">Bring back critters from a backup code</button></div>`;
 }
 
@@ -400,13 +400,17 @@ function raidCalls() {
   const f = S.friends.find(f => f.raid && !ASIDE.has(f.raid) && !LATE.has(f.raid)); if (f) { ASIDE.add(f.raid); answerCall(f.i); }
 }
 // ---- buzzing for friends while the app's closed ----
-const bellSwitch = () => bell.on ? `<p>This phone buzzes when a friend writes, leaves a gift or calls a raid.</p><div class="row" style="margin-top:8px"><button data-act="belltest">Try it</button><button data-act="belloff">Turn off</button></div>`
+const bellSwitch = () => bell.on ? `<p>This phone buzzes when a friend writes, leaves a gift, calls a raid or beats you in the cup, and when the cup is decided.</p><div class="row" style="margin-top:8px"><button data-act="belltest">Try it</button><button data-act="belloff">Turn off</button></div>`
   : bell.no ? `<p>Your phone is blocking them. Allow notifications for Critterlink in your phone's settings, then come back.</p>`
   : !bell.can ? `<p>${apple && !installed ? "Add Critterlink to your Home Screen and open it from there to get notifications." : "This browser can't show notifications."}</p>`
-  : `<p>Buzz when a friend writes, leaves a gift or calls a raid, even with the app closed.</p><button data-act="bellon" class="main" style="margin-top:8px;width:100%"${bell.busy ? " disabled" : ""}>${bell.busy ? "One moment" : "Turn on notifications"}</button>`;
-let cameFrom = (/^#(?:.*&)?from=([mgrt][0-9a-f]{0,12})$/.exec(location.hash) || [])[1] || "";
+  : `<p>Buzz when a friend writes, leaves a gift, calls a raid or beats you in the cup, even with the app closed.</p><button data-act="bellon" class="main" style="margin-top:8px;width:100%"${bell.busy ? " disabled" : ""}>${bell.busy ? "One moment" : "Turn on notifications"}</button>`;
+let cameFrom = (/^#(?:.*&)?from=([mgrtcw][0-9a-f]{0,12})$/.exec(location.hash) || [])[1] || "";
 async function goFrom() {  // a notification was tapped: there we go
   const q = cameFrom; if (!q || !S || S.egg || !line.ticket || S.fight || (raids && raids.r)) return;
+  if (q[0] === "c" || q[0] === "w") {  // news from the cup: the table, or who won
+    if (!cup || talk || ask) return; cameFrom = ""; tab = "world"; cup.asked = -1e12;
+    if (q[0] === "c" && cup.c.w === cup.week) ask = { cup: 1 }; cup.turn(2); render(); return;
+  }
   cameFrom = ""; const i = await bell.who(q.slice(1), S.friends);
   if (i < 0 || talk || ask) return;
   if (q[0] === "m") { tab = "friends"; friend = i; } else if (q[0] === "r") { if (S.friends[i].raid) ASIDE.delete(S.friends[i].raid); tab = "friends"; friend = i; } else tab = "world";
@@ -414,6 +418,7 @@ async function goFrom() {  // a notification was tapped: there we go
 }
 function startBell() {
   bell = new Bell(line, keep, (i, t) => { const p = x.camp_key(i, t ? 1 : 0); return p ? eng.mem().slice(p, p + 32) : null; });
+  bell.week = () => cup && cup.in && cup.c.w === cup.week && cup.rivals().length ? cup.c.w : -1;
   if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (e.data && typeof e.data.from === "string") { cameFrom = e.data.from; goFrom(); } });
   if (cameFrom) history.replaceState(null, "", location.href.replace(/[#&]from=\w*/, ""));
   bell.clear();
@@ -948,7 +953,7 @@ function cupResult() {  // last week's, once, when there's a quiet moment
   delete world.s.cup.res; const pay = r.s * 5 + (r.won ? 150 : 0); if (pay) earn(pay);
   if (r.won) { world.s.home.own.cup = Math.max(1, owned("cup")); gain({ honeycake: 3 }); setTimeout(() => snd.fx("stone"), 300); } keepWorld();
   const again = r.won && cup.c.won.length > 1;
-  talk = { name: r.won ? r.tie ? "You share the cup!" : "You won the cup!" : "Last week's cup", pic: r.won ? furnImg("cup") : "", say: `<span class="small">${r.l.map(q => `${place(q.p)}: ${q.me ? "<b>You</b>" : esc(q.n)}, ${pts(q.s)}`).join("<br>")}</span><br><br>${r.won ? again ? "There's a new date engraved on it." : "It's yours to keep. You can put it in your house." : r.of > 1 ? `${esc(r.l.filter(q => q.p === 1).map(q => q.n).join(" and "))} won it. A new one's started.` : "Nobody else played, so there was no cup to win. A new one's started."}`, got: r.won ? { honeycake: 3 } : null, no: r.won ? "Thank you" : "OK" };
+  talk = { name: r.won ? r.tie ? "You share the cup!" : "You won the cup!" : "Last week's cup", pic: r.won ? furnImg("cup") : "", say: `<span class="small">${r.l.map(q => `${place(q.p)}: ${q.me ? "<b>You</b>" : esc(q.n)}, ${pts(q.s)}`).join("<br>")}</span><br><br>${r.won ? again ? "There's a new date engraved on it." : "It's yours to keep. You can put it in your house." : r.of > 1 ? `${esc(r.l.filter(q => q.p === 1).map(q => q.n).join(" and "))} won it. A new one's started.` : `Nobody ${r.l[0].m ? "else " : ""}played, so there was no cup to win. A new one's started.`}`, got: r.won ? { honeycake: 3 } : null, no: r.won ? "Thank you" : "OK" };
   render();
 }
 function cupBeat() {
