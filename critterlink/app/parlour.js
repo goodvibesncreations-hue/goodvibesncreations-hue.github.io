@@ -24,7 +24,7 @@ export class Parlour {
   begin(key, kind, c = 1, more = {}) { if (!this.canStart(key, kind)) return false; const was = this.duel(key, kind), f = this.all[key] ??= {}; f[kind] = { n: (was ? was.n : 0) + 1, id: crypto.getRandomValues(new Uint32Array(1))[0], c, m: "", at: this.k.now(), ...more }; this.k.save(); return true; }
   play(key, kind, x) {  // x: where, or "!" to give up
     const v = this.view(key, kind); if (!v || !v.mine) return null; const D = DUELS[kind]; if (x !== "!" && !D.moves(v.g).includes(x)) return null;
-    v.q.m += x === "!" ? "!" : D.code(x); v.q.at = this.k.now(); this.ring(key, "d"); this.k.save(); return this.view(key, kind);
+    v.q.m += x === "!" ? "!" : D.code(x); v.q.at = this.k.now(); const w = this.view(key, kind); if (!w.mine) this.ring(key, "d"); this.k.save(); return w;  // (a jump or a dart might not be the end of the turn)
   }
   ring(key, what) { if (!this.bells.some(b => b[0] === key && b[1] === what)) this.bells.push([key, what]); this.tried = -1e12; }
   call(key, t) { this.table = { id: t.id, room: t.room, key: t.key, g: t.g, to: [...(this.table && this.table.id === t.id ? this.table.to : []), key] }; this.ring(key, "a"); }

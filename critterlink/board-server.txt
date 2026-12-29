@@ -345,7 +345,7 @@ async function setupCamp(env) {
 }
 const sealed = (l, most, long, none) => l === undefined ? [] : Array.isArray(l) && l.length <= most && l.every(x => Array.isArray(x) && x.length === 2 && isBox(x[0]) && typeof x[1] === "string" && x[1].length <= long && (/^[A-Za-z0-9+/=]{16,}$/.test(x[1]) || (none && x[1] === ""))) ? l : null;
 async function camp(env, q, now) {
-  const w = q && sealed(q.w, 24, 2200, true), g = q && sealed(q.g, 6, 400), m = q && (q.m || []), a = q && (q.a || []), r = q && q.r, l = q && (q.l || []), k = q && (q.k || []);
+  const w = q && sealed(q.w, 24, 3200, true), g = q && sealed(q.g, 6, 400), m = q && (q.m || []), a = q && (q.a || []), r = q && q.r, l = q && (q.l || []), k = q && (q.k || []);
   if (!w || !g || !Array.isArray(m) || m.length > 24 || !m.every(isBox) || !Array.isArray(a) || !a.every(x => whole(x, 0, 4294967295)) || (r !== undefined && !isBox(r)) || !Array.isArray(l) || l.length > 24 || !l.every(isBox) || !Array.isArray(k) || k.length > 5 || !k.every(isBox)) return text("ERR bad", 400);
   const db = env.DB, todo = [];
   m.forEach((box, i) => { if (a[i]) todo.push(db.prepare("DELETE FROM gifts WHERE box = ? AND n <= ?").bind(box, a[i])); });

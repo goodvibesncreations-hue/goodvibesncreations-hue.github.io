@@ -175,7 +175,7 @@ function morePage() {
   <h2>Notifications</h2>${bellSwitch()}
   <h2>Record</h2><p>${S.wins} won and ${S.losses} lost against friends. ${S.tier[0] + S.tier.slice(1).toLowerCase()} rank, ${S.rank} points.</p>
   ${installer ? `<button class="main" data-act="install" style="margin-top:20px;width:100%">Add to Home Screen</button>` : ""}
-  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.28 (6ab7)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
+  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.29 (f8c0)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
   <button class="quiet" data-act="restoreOn" style="padding-left:0">Bring back critters from a backup code</button></div>`;
 }
 
@@ -663,7 +663,7 @@ function useThing(q) {
   if (k === "ball") t = `You roll it. ${lead} brings it back, eventually, to somebody else.`;
   if (k === "bowl") t = "Empty. It was full a minute ago. Nobody saw anything.";
   if (k === "bench") t = "A good place to sit and do nothing on purpose.";
-  if (k === "chess") { t = home ? `The pieces are set out. ${lead} has already sat down on one side.` : "Their chess table. The pieces are all set out."; more.push(["Play chess", () => openOdds("chess"), 1]); }
+  if (F.play && F.c) { const [p, a, b] = { chess: ["Play chess", `The pieces are set out. ${lead} has already sat down on one side.`, "Their chess table. The pieces are all set out."], checkers: ["Play checkers", `Gold at one end, pink at the other. ${lead} is guarding the pink ones.`, "Their checkers table. Somebody's left a game half done."], mancala: ["Play mancala", `Six cups a side, four seeds in each. ${lead} has only eaten one.`, "Their mancala board. The seeds are warm from the sun."], darts: ["Play darts", `A dartboard, with a few holes in the wood round it. ${lead} is standing behind you, which is wise.`, "Their dartboard. Most of the holes are near the middle."] }[k]; t = home ? a : b; more.push([p, () => openOdds(k), 1]); }
   if (k === "plant") t = "It's doing well. Better than the last one.";
   if (k === "lamp") t = "Warm light, the kind that makes a room feel later than it is.";
   if (k === "shelf") t = "Mostly field guides. One's called \"Birds With Opinions\", by Marta.";
@@ -703,7 +703,7 @@ const rodPic = () => `<img class="wide" alt="" src="data:image/svg+xml,${encodeU
 function shopPage() {
   const s = world.s, tab = ask.shop, row = (im, n, d, b) => `<div class="thing">${im}<span><b>${n}</b><span class="small dim">${d}</span></span>${b}</div>`;
   const buy = (k, c, more = "") => `<button data-act="buy" data-i="${k}"${s.coins < c || more ? " disabled" : ""}>${more || c}</button>`;
-  const b = tab === "buy" ? row(icon("honeycake"), "Honey cake", `You have ${s.bag.honeycake || 0}`, buy("honeycake", 12)) + (s.rod ? "" : row(rodPic(), "Fishing rod", "For any water that isn't on fire", buy("rod", 30))) + FORSALE.filter(k => !FURN[k].gift).map(k => row(furnImg(k), FURN[k].n, owned(k) ? `You have ${owned(k)}` : k === "chess" ? "For your house or yard. Play your critter, or a friend" : "For your house", buy(k, FURN[k].c, owned(k) >= 4 ? "Enough" : ""))).join("")
+  const b = tab === "buy" ? row(icon("honeycake"), "Honey cake", `You have ${s.bag.honeycake || 0}`, buy("honeycake", 12)) + (s.rod ? "" : row(rodPic(), "Fishing rod", "For any water that isn't on fire", buy("rod", 30))) + FORSALE.filter(k => !FURN[k].gift).map(k => row(furnImg(k), FURN[k].n, owned(k) ? `You have ${owned(k)}` : FURN[k].play ? "For your house or yard. Play your critter, or a friend" : "For your house", buy(k, FURN[k].c, owned(k) >= 4 ? "Enough" : ""))).join("")
     : [...Object.keys(FISH), "boot", ...BERRIES].filter(k => s.bag[k]).map(k => row(icon(k), `${ITEMS[k].n}${s.bag[k] > 1 ? " x" + s.bag[k] : ""}`, ITEMS[k].c === 1 ? "1 coin, and she's being kind" : `${ITEMS[k].c || 2} coins each`, `<button data-act="sell" data-i="${k}">Sell 1</button>`)).join("") || `<p>You haven't got any berries or fish. The bushes fill up again every day.</p>`;
   return sheet("Nadia's shop", `<p>You have <b>${coins(s.coins)}</b>.</p>${b}<button class="main" data-act="close">Done</button>`);
 }
@@ -1057,8 +1057,8 @@ const myMove = f => { const o = parlour && clubFriends().find(q => q.i === f.i);
 function openMove(f) { const m = f && myMove(f); openOdds("duels"); if (m && odds.page === "duels") odds.duel(m.join(".")); }
 function startClub() {
   needOdds();
-  parlour = new Parlour({ s: () => world.s, now: () => Date.now(), camps: () => camps, friends: clubFriends, save: keepWorld, changed: () => { if (odds.on && (odds.page === "duels" || odds.page === "chess")) odds[odds.page](); render(); }, called: () => {},
-    moved: (f, k, v) => { if (!odds.moved(f, k)) toast(v.over ? v.won ? `${f.n} gave up. You win!` : `Your game with ${f.n} is over` : `${f.n} has made a move at ${DUELS[k].n.toLowerCase()}. It's your turn`); } });
+  parlour = new Parlour({ s: () => world.s, now: () => Date.now(), camps: () => camps, friends: clubFriends, save: keepWorld, changed: () => { if (odds.on && odds.browsing) odds[odds.page](); render(); }, called: () => {},
+    moved: (f, k, v) => { if (!odds.moved(f, k) && (v.over || v.mine)) toast(v.over ? v.won ? `${f.n} gave up. You win!` : `Your game with ${f.n} is over` : `${f.n} has made a move at ${DUELS[k].n.toLowerCase()}. It's your turn`); } });
   tables = new Tables(line, { name: () => S.name, face: () => [S.lead.skin, S.lead.st], local: i => FACES[i], keep: o => { if (o) keep.set("clTable", JSON.stringify(o)); else try { localStorage.removeItem("clTable"); } catch (e) {} },
     pay: n => odds.stake(n), win: n => odds.back(n), purse: () => Math.min(world.s.coins, Math.max(0, odds.spare)), raced: (seed, run, v) => { const R = race(seed, runner, run); return R.order[0] === v[0] ? Math.floor(v[1] * R.pays[v[0]]) : 0; },
     ended: (why, n) => odds.goodbye(why, n), changed: was => odds.news(was), uncall: () => parlour.uncall() });
@@ -1074,7 +1074,7 @@ async function sitDown(i, ask1) {  // a friend's called me to a table: is it sti
   snd.fx("meet"); talk = { name: `${esc(f.n)}'s at The Long Odds`, say: `There's a chair for you at the ${{ poker: "poker", bj21: "blackjack", wheel: "roulette", races: "races" }[c.g]}${c.g === "races" ? "" : " table"}. Come and play?`, no: "Not now", more: [["Sit down", go, 1]] }; render();
 }
 function clubBeat() {
-  tables.tick(eng.now()); tables.turn(eng.now()); odds.pulse(); const away = document.hidden; if (!away) parlour.turn(odds.on && ["board", "duels", "chess"].includes(odds.page) ? 2 : ["odds", "cards", "reels"].includes(world.s.in) ? 1 : 0);
+  tables.tick(eng.now()); tables.turn(eng.now()); odds.pulse(); const away = document.hidden; if (!away) parlour.turn(odds.on && (odds.page === "board" || odds.browsing) ? 2 : ["odds", "cards", "reels"].includes(world.s.in) ? 1 : 0);
   if (tables.r && !odds.on && !talk && !ask && !S.fight && !S.with && !S.wild && !(raids && raids.r) && !S.link && !S.egg && line.ticket && over.hidden && mode() !== "lock" && !(games && games.on)) openOdds("table");  // (back after a battle, or after the app was closed)
   if (away || tables.r || peeking || talk || ask || picker || S.with || S.fight || S.wild || S.egg || S.link || !line.ticket || (raids && raids.r) || (odds.on && (odds.st?.p || odds.anim)) || world.fish || (games && games.on && !odds.on)) return;
   const f = S.friends.find(f => { const c = callFrom(f); return c && !ASIDE.has(c.id); }); if (f) { ASIDE.add(callFrom(f).id); sitDown(f.i, true); }
