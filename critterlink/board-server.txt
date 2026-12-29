@@ -287,7 +287,7 @@ const wrong = (env, id, now) => env.DB.batch([id, "*"].map(k => env.DB.prepare(
   "INSERT INTO appbad (id, n, at) VALUES (?1, 1, ?2) ON CONFLICT(id) DO UPDATE SET n = CASE WHEN ?2 - at < 3600000 THEN n + 1 ELSE 1 END, at = CASE WHEN ?2 - at < 3600000 THEN at ELSE ?2 END").bind(k, now)));
 async function app(env, req, now, what) {
   const all = await req.text();
-  if (all.length > (what === "save" || what === "camp" ? 60000 : 8100)) return text("ERR too long", 413);
+  if (all.length > (what === "save" || what === "camp" || what === "bell" ? 60000 : 8100)) return text("ERR too long", 413);
   if (what === "unlock" || what === "restore") {
     let q = null;
     try { q = JSON.parse(all); } catch (e) {}
@@ -375,6 +375,7 @@ async function camp(env, q, now) {
 }
 
 // ---- online boss raids ----
+// (The tables at The Long Odds are rooms like these too: seat 0 is the dealer.)
 // A raid is a room with a name only the party knows, and a seat for each player: seat 0 finds the boss and
 // says how each round went. What's on a seat is sealed by the app. Only whoever took a seat can write on it.
 //   r: the room.  s: my seat.  d: what to put on it (left out: just looking).  Back: every seat.
@@ -382,7 +383,7 @@ async function setupRaid(env) {
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS raids (room TEXT, seat INTEGER, who TEXT, at INTEGER, data TEXT, PRIMARY KEY (room, seat)) WITHOUT ROWID").run();
 }
 async function raid(env, q, id, now) {
-  if (!q || !isBox(q.r) || !whole(q.s, 0, 6) || (q.b !== undefined && !isBox(q.b)) || (q.d !== undefined && (typeof q.d !== "string" || q.d.length > 1800 || !/^[A-Za-z0-9+/=]{16,}$/.test(q.d)))) return text("ERR bad", 400);
+  if (!q || !isBox(q.r) || !whole(q.s, 0, 6) || (q.b !== undefined && !isBox(q.b)) || (q.d !== undefined && (typeof q.d !== "string" || q.d.length > 3200 || !/^[A-Za-z0-9+/=]{16,}$/.test(q.d)))) return text("ERR bad", 400);
   const db = env.DB, todo = [];
   if (q.d) todo.push(db.prepare("INSERT INTO raids (room, seat, who, at, data) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(room, seat) DO UPDATE SET at = ?4, data = ?5 WHERE who = ?3").bind(q.r, q.s, id, now, q.d));
   todo.push(db.prepare("SELECT seat, at, data FROM raids WHERE room = ? ORDER BY seat").bind(q.r));
@@ -444,7 +445,7 @@ async function ring(env, boxes, now) {
     if (!l.length) return;
     await env.DB.batch(l.map(x => env.DB.prepare("UPDATE bellbox SET rang = ? WHERE box = ?").bind(now, x.box)));
     const key = await bellKey(env);
-    for (const x of l) try { await push(env, key, x, { k: x.kind, b: x.box.slice(0, 12) }, now, x.kind === "r" ? 600 : 86400); } catch (e) {}
+    for (const x of l) try { await push(env, key, x, { k: x.kind, b: x.box.slice(0, 12) }, now, x.kind === "r" || x.kind === "a" ? 600 : 86400); } catch (e) {}
   } catch (e) {}  // (no one's signed up yet, or no luck: the message itself is safe)
 }
 // Sunday morning (a cron trigger: a few runs, a few phones each): the cup's week is over. Kind w52: in the cup, week 52. Rung once.
@@ -472,7 +473,7 @@ async function bell(env, q, id, now) {
   if (q.ep === undefined) return text("OK\n" + key.pub);
   let host = ""; try { const u = new URL(q.ep); if (u.protocol === "https:" && !u.port) host = u.hostname; } catch (e) {}
   if (typeof q.ep !== "string" || q.ep.length > 1000 || !BELL.hosts.test(host) || typeof q.p !== "string" || !/^[A-Za-z0-9_-]{87}$/.test(q.p) || typeof q.a !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(q.a) ||
-    !Array.isArray(q.b) || q.b.length > 60 || !q.b.every(x => Array.isArray(x) && isBox(x[0]) && typeof x[1] === "string" && /^([mgrc]|w\d{1,4})$/.test(x[1]))) return text("ERR bad", 400);
+    !Array.isArray(q.b) || q.b.length > 160 || !q.b.every(x => Array.isArray(x) && isBox(x[0]) && typeof x[1] === "string" && /^([mgrcad]|w\d{1,4})$/.test(x[1]))) return text("ERR bad", 400);
   const todo = [db.prepare("INSERT INTO bells (who, ep, p, a, at, seen) VALUES (?1, ?2, ?3, ?4, ?5, ?5) ON CONFLICT(who) DO UPDATE SET ep = ?2, p = ?3, a = ?4, at = ?5, seen = ?5").bind(id, q.ep, q.p, q.a, now), db.prepare("DELETE FROM bellbox WHERE who = ?").bind(id)];
   for (const [box, kind] of q.b) todo.push(db.prepare("INSERT INTO bellbox (box, who, kind, rang) VALUES (?1, ?2, ?3, 0) ON CONFLICT(box) DO UPDATE SET who = ?2, kind = ?3").bind(box, id, kind));
   await db.batch(todo);

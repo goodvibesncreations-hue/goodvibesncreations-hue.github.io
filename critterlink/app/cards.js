@@ -40,10 +40,11 @@ export function handName(v) {
 // ---- the races ----
 export const LANES = 5, RUN = 9000;
 // Everything about one race, from its number: who runs, what they pay, and where they are at any moment. pick(r): a critter
-export function race(seed, pick) {
-  const r = mulberry(seed), w = Array.from({ length: LANES }, () => .35 + r() ** 1.6 * 2.2), all = w.reduce((a, b) => a + b, 0);
+export function race(seed, pick, run) {  // run: another number for how it goes, so a table can show who runs before anybody knows
+  let r = mulberry(seed); const w = Array.from({ length: LANES }, () => .35 + r() ** 1.6 * 2.2), all = w.reduce((a, b) => a + b, 0);
   const who = []; while (who.length < LANES) { const c = pick(r); if (!who.some(o => o.sp === c.sp)) who.push(c); }
   const pays = w.map(q => Math.max(1.2, Math.min(15, Math.floor(.94 * all / q * 10) / 10))), left = w.map((q, i) => i), order = [];  // (what a coin brings back)
+  if (run !== undefined) r = mulberry(run);
   while (left.length) { let t = r() * left.reduce((a, i) => a + w[i], 0), k = 0; while (k < left.length - 1 && (t -= w[left[k]]) > 0) k++; order.push(left.splice(k, 1)[0]); }
   const time = []; let t = .86; for (const i of order) { time[i] = t; t += .012 + r() * .03; }
   const wob = Array.from({ length: LANES }, () => [r() * 6, r() * 6, .035 + r() * .05, .02 + r() * .04]);

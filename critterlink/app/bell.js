@@ -6,6 +6,7 @@ const un64u = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/"))
 export const NAMES = "cl-bell";  // a cache of its own, that sw.js can read
 export const ringBox = async raw => hex((await sha(raw, "ring")).slice(0, 16));
 export const cupBox = async raw => hex((await sha(raw, "cupbell")).slice(0, 16));
+export const callBox = async raw => hex((await sha(raw, "tablebell")).slice(0, 16)), moveBox = async raw => hex((await sha(raw, "movebell")).slice(0, 16));  // (parlour.js)
 export class Bell {
   // keep: {get, set}.  raw(i, theirs): what I share with a friend (camps.js)
   constructor(line, keep, raw) { this.l = line; this.keep = keep; this.raw = raw; this.last = ""; this.at = -1e9; this.busy = false; this.say = ""; }
@@ -20,7 +21,7 @@ export class Bell {
       const p = this.l.e.x.mail_box(f.i); if (!p) continue;
       put(hex(this.l.e.mem().slice(p, p + 16)), "m", f);
       const raw = f.dev === "phone" && this.raw(f.i, true); if (!raw) continue;
-      put(hex((await sha(raw, "gift")).slice(0, 16)), "g", f); put(await ringBox(raw), "r", f); put(await cupBox(raw), "c", f);
+      put(hex((await sha(raw, "gift")).slice(0, 16)), "g", f); put(await ringBox(raw), "r", f); put(await cupBox(raw), "c", f); put(await callBox(raw), "a", f); put(await moveBox(raw), "d", f);
     }
     const w = this.week(); if (w >= 0) b.push([hex((await sha(new TextEncoder().encode(this.l.e.id), "cupweek" + w)).slice(0, 16)), "w" + w]);  // in the cup: ring when it's decided
     return { b, names };

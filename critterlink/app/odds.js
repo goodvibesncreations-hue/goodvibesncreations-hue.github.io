@@ -3,16 +3,12 @@
 import { deck, total, natural, dealer, settle, face, chance, race, LANES, RUN } from "./cards.js";
 import { thing, furnPic } from "./world.js";
 import { BERRIES } from "./jobs.js";
+import { MACHINES, POT, LINES, lineOf, roll, WHEEL, red, SPOTS, spotName, spun, baccarat, bacPay, bacWin, nine, DRAWS, drawn } from "./rules.js";
 export const LIMIT = 200;  // lose this much in a day, and Vera sends you home
-export const BETTING = ["bj", "slots", "race"];
-export const REEL = [5, 4, 4, 4, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1];  // how often each comes up: 5 is the star
-export const PAYS = { 5: 200, 4: 100, 3: 40, 2: 18, 1: 10, 0: 8 };
-REEL.length = 0; [1, 2, 3, 4, 5, 5].forEach((n, i) => { for (let k = 0; k < n; k++) REEL.push(5 - i); });
-export function line(a) {  // what three symbols pay, for each coin
-  if (a[0] === a[1] && a[1] === a[2]) return PAYS[a[0]];
-  const s = a.filter(q => q === 5).length; return s === 2 ? 15 : s === 1 ? 1 : 0;
-}
+export const BETTING = ["bj", "slots", "race", "rows", "hold", "pot", "wheel", "bac", "vp", "poker", "table", "call"];
 export const VERA = ["The house always wins, darling. But the house is me, and I've a soft spot.", "The slots pay back about ninety-three in every hundred, over a long night. Nobody's had a night that long.", "Pinball's the only honest work in here.", "I had a system once. Now I've got a building."];
+export const TEO = ["Baccarat's the easiest game in the room. You say who wins, and I do all the counting.", "In video poker, keep the pair. People always throw away the pair.", "The poker table's never empty. If your friends can't come, the locals will.", "Hit on sixteen? I only deal them. I don't give advice. But I've got eyebrows."];
+export const PIM = ["The Big Pot only goes up, until it doesn't. You'll hear it when it goes.", "On Second Chance, keep a pair. Always keep a pair.", "Berry Patch pays little and often. The other ones pay when they feel like it.", "I oil these every morning. They still squeak. I think they like it."];
 const rnd = n => Math.floor(chance() * n);
 // ---- pinball: a table 200 by 300, a ball, two flippers ----
 export class Pin {
@@ -50,45 +46,50 @@ export class Pin {
 }
 export const pinCoins = s => Math.min(20, Math.floor(s / 250));
 const GAMES = {
-  bj: "Blackjack", slots: "Slots", race: "The races", pin: "Pinball", claw: "The claw",
+  bj: "Blackjack", race: "The races", pin: "Pinball", claw: "The claw", wheel: "Roulette", bac: "Baccarat", vp: "Video poker", poker: "Texas Hold'em", duels: "Vera's board games", ...Object.fromEntries(Object.entries(MACHINES).map(([k, m]) => [k, m.n])),
 };
 export class Odds {
   // k: coins(), pay(n) a bet or a price: false if you can't. win(n), s() what's saved, save(), fx, toast, pic(skin, st), critter(r) somebody to race, item(k), plush(), calm(), off() are bets switched off?, today()
   constructor(root, k) {
-    this.r = root; this.k = k; this.page = ""; this.bet = { bj: 5, slots: 1, race: 5 };
-    root.addEventListener("click", e => { const b = e.target.closest("[data-o]"); if (!b || b.disabled) return; const [a, v] = b.dataset.o.split(":"); if (!["spin", "drop", "deal"].includes(a)) k.fx("tap"); this[a](v); });
+    this.r = root; this.k = k; this.page = ""; this.bet = { bj: 5, slots: 1, race: 5, rows: 5, hold: 1, pot: POT.bet, wheel: 1, bac: 10, vp: 1 }; this.tb = {};
+    root.addEventListener("click", e => { const b = e.target.closest("[data-o]"); if (!b || b.disabled) return; const [a, v] = b.dataset.o.split(":"); if (!["spin", "drop", "deal", "cell", "bacgo", "vpgo"].includes(a)) k.fx("tap"); this[a](v); });
   }
   get on() { return !!this.page && !this.r.hidden; }
   get day() { const s = this.k.s(), d = this.k.today(); if (!s.odds || s.odds.d !== d) s.odds = { ...(s.odds || {}), d, lost: 0 }; return s.odds; }
+  get spare() { return LIMIT - this.day.lost; }  // how much more there is to lose today
   get done() { return this.day.lost >= LIMIT; }
-  close() { this.stop(); this.page = ""; this.r.hidden = true; this.r.innerHTML = ""; this.k.closed(); }
-  stop() { cancelAnimationFrame(this.raf); clearTimeout(this.timer); this.st?.off?.(); this.st = null; }
+  close() { if (this.page === "table" || this.page === "call") { this.away(); return; } this.hide(); }
+  hide() { this.stop(); this.page = ""; this.r.hidden = true; this.r.innerHTML = ""; this.k.closed(); }
+  get shut() { return this.done ? `Vera's put a cover on it. "That's enough for one night. Come back tomorrow."` : ""; }
+  mates(g) { return this.k.mates() ? `<button data-o="host:${g}">With friends</button>` : ""; }
+  stop() { this.anim = null; cancelAnimationFrame(this.raf); clearTimeout(this.timer); this.st?.off?.(); this.st = null; }
   $(q) { return this.r.querySelector(q); }
   show(title, body, foot) { this.r.innerHTML = `<header><button class="back" data-o="close">Leave</button><h1 id="gTitle">${title}</h1><span class="purse">${this.k.coins()} coins</span></header><div class="play">${body}</div><footer>${foot}</footer>`; }
   purse() { const e = this.$(".purse"); if (e) e.textContent = this.k.coins() + " coins"; }
   say(t) { const e = this.$(".say"); if (e) e.innerHTML = t; }
   open(g) {
+    if (this.k.tables().r && g !== "table" && g !== "call") g = "table";
     this.stop(); this.r.hidden = false; this.page = g;
     if (BETTING.includes(g) && this.k.off()) { this.show(GAMES[g], `<p>Betting games are switched off on this phone. You can change that in More, with the code.</p>`, `<button class="main" data-o="close" style="flex:1">OK</button>`); return; }
     this[g]();
   }
   // Coins on the table. The day's losses are what went in, less what came back.
-  stake(n) { if (this.k.coins() < n) { this.k.fx("no"); this.say("You haven't got that many coins."); return false; } if (this.done) { this.k.fx("no"); this.say(`Vera's put a cover on it. "That's enough for one night. Come back tomorrow."`); return false; } this.k.pay(n); this.day.lost += n; this.k.save(); this.purse(); return true; }
+  stake(n) { if (this.k.coins() < n) { this.k.fx("no"); this.say("You haven't got that many coins."); return false; } if (this.done) { this.k.fx("no"); this.say(`Vera's put a cover on it. "That's enough for one night. Come back tomorrow."`); return false; } if (n > this.spare) { this.k.fx("no"); this.say(`That's too much for tonight. You can bet up to ${this.spare} more before you reach today's limit.`); return false; } this.k.pay(n); this.day.lost += n; this.k.save(); this.purse(); return true; }
   back(n) { if (n) { this.k.win(n); this.day.lost -= n; } this.k.save(); this.purse(); }
   chips(g, l) { return `<div class="chips" role="group" aria-label="Your bet">${l.map(n => `<button data-o="put:${n}" aria-pressed="${this.bet[g] === n}"${this.k.coins() < n ? " disabled" : ""}>${n}</button>`).join("")}</div>`; }
-  put(n) { this.bet[this.page] = +n; this[this.page](); }
+  put(n) { const g = this.page === "table" ? { wheel: "wheel", races: "race", bj21: "bj" }[this.k.tables().g] : this.page; this.bet[g] = +n; this.redraw(); }
   // ---- blackjack ----
   bj() {
     const h = this.day.bj; this.st = {};
-    if (h) { this.table(); return; }  // (a hand that was left on the table)
-    this.show(GAMES.bj, `<p class="small">Get closer to 21 than the dealer without going over. The dealer stops at 17. A blackjack pays 3 for 2.</p><p>Your bet</p>${this.chips("bj", [5, 10, 25, 50])}<p class="say" role="status">${this.done ? `Vera's put a cover on it. "That's enough for one night. Come back tomorrow."` : ""}</p>`, `<button class="main" data-o="deal" style="flex:1">Deal</button>`);
+    if (h) { this.bjTable(); return; }  // (a hand that was left on the table)
+    this.show(GAMES.bj, `<p class="small">Get closer to 21 than the dealer without going over. The dealer stops at 17. A blackjack pays 3 for 2.</p><p>Your bet</p>${this.chips("bj", [5, 10, 25, 50])}<p class="say" role="status">${this.done ? `Vera's put a cover on it. "That's enough for one night. Come back tomorrow."` : ""}</p>`, `${this.mates("bj21")}<button class="main" data-o="deal" style="flex:1">Deal</button>`);
   }
   deal() {
     const n = this.bet.bj; if (this.day.bj || !this.stake(n)) return; const d = deck();
     this.day.bj = { d, dl: [d.pop(), d.pop()], h: [[d.pop(), d.pop()]], b: [n], i: 0 }; this.k.fx("tap"); this.k.save();
-    const h = this.day.bj; if (natural(h.h[0]) || natural(h.dl)) this.ends(); else this.table();
+    const h = this.day.bj; if (natural(h.h[0]) || natural(h.dl)) this.ends(); else this.bjTable();
   }
-  table(msg = "", over = false) {
+  bjTable(msg = "", over = false) {
     const h = this.day.bj || this.was, me = h.h[h.i] || [], t = total(me), can = this.k.coins() >= h.b[h.i] && me.length === 2, two = can && h.h.length === 1 && h.d.length && total([me[0]]).n === total([me[1]]).n;
     const hand = (l, name, on, n) => `<div class="hand${on ? " on" : ""}"><p>${name} <b>${n}</b></p><div class="row">${l.map(c => face(c)).join("")}</div></div>`;
     this.show(GAMES.bj, `${hand(over ? h.dl : [h.dl[0], -1], "Dealer", 0, over ? total(h.dl).n : total([h.dl[0]]).n)}${h.h.map((q, i) => hand(q, h.h.length > 1 ? `Hand ${i + 1}, ${h.b[i]} coins` : `You, ${h.b[i]} coins`, !over && i === h.i, total(q).n + (total(q).n > 21 ? ", over" : total(q).soft && total(q).n < 21 ? ", soft" : ""))).join("")}<p class="say" role="status">${msg}</p>`,
@@ -96,41 +97,93 @@ export class Odds {
     void t;
   }
   again() { this.bj(); }
-  hit() { const h = this.day.bj; if (!h) return; h.h[h.i].push(h.d.pop()); this.k.save(); if (total(h.h[h.i]).n >= 21) this.next(); else this.table(); }
+  hit() { const h = this.day.bj; if (!h) return; h.h[h.i].push(h.d.pop()); this.k.save(); if (total(h.h[h.i]).n >= 21) this.next(); else this.bjTable(); }
   stand() { if (this.day.bj) this.next(); }
   double() { const h = this.day.bj; if (!h || h.h[h.i].length !== 2 || !this.stake(h.b[h.i])) return; h.b[h.i] *= 2; h.h[h.i].push(h.d.pop()); this.k.save(); this.next(); }
-  split() { const h = this.day.bj; if (!h || h.h.length > 1 || !this.stake(h.b[0])) return; const [a, b] = h.h[0]; h.h = [[a, h.d.pop()], [b, h.d.pop()]]; h.b = [h.b[0], h.b[0]]; this.k.save(); if (total(h.h[0]).n === 21) this.next(); else this.table(); }
-  next() { const h = this.day.bj; h.i++; this.k.save(); if (h.i < h.h.length && total(h.h[h.i]).n === 21) { this.next(); return; } if (h.i < h.h.length) this.table(); else this.ends(); }
+  split() { const h = this.day.bj; if (!h || h.h.length > 1 || !this.stake(h.b[0])) return; const [a, b] = h.h[0]; h.h = [[a, h.d.pop()], [b, h.d.pop()]]; h.b = [h.b[0], h.b[0]]; this.k.save(); if (total(h.h[0]).n === 21) this.next(); else this.bjTable(); }
+  next() { const h = this.day.bj; h.i++; this.k.save(); if (h.i < h.h.length && total(h.h[h.i]).n === 21) { this.next(); return; } if (h.i < h.h.length) this.bjTable(); else this.ends(); }
   ends() {
     const h = this.day.bj; if (h.h.some(q => total(q).n <= 21) && !(h.h.length === 1 && natural(h.h[0]))) dealer(h.dl, h.d);
     const got = h.h.map((q, i) => settle(q, h.dl, h.b[i], h.h.length > 1)), all = got.reduce((a, b) => a + b, 0), in1 = h.b.reduce((a, b) => a + b, 0); h.i = 9; this.was = h; delete this.day.bj; this.back(all);
     this.k.fx(all > in1 ? "win" : all === in1 ? "join" : "miss");
-    this.table(all > in1 ? `<b>${natural(h.h[0]) && h.h.length === 1 ? "Blackjack! " : ""}You win ${all - in1} coins.</b>` : all === in1 ? "A push. You get your bet back." : all ? `You're down ${in1 - all} coins.` : `The dealer takes it. ${in1} coins.`, true);
+    this.bjTable(all > in1 ? `<b>${natural(h.h[0]) && h.h.length === 1 ? "Blackjack! " : ""}You win ${all - in1} coins.</b>` : all === in1 ? "A push. You get your bet back." : all ? `You're down ${in1 - all} coins.` : `The dealer takes it. ${in1} coins.`, true);
   }
-  // ---- slots ----
-  slots() {
-    const pics = this.k.symbols(); this.st = { a: this.st?.a || [5, 3, 5].map(() => rnd(6)) };
-    this.show(GAMES.slots, `<div class="reels">${this.st.a.map((q, i) => `<div class="reel" data-n="${i}"><img alt="" src="${pics[q]}"></div>`).join("")}</div><p class="say big2" role="status">${this.done ? `Vera's put a cover on it. "That's enough for one night. Come back tomorrow."` : "&nbsp;"}</p>${this.chips("slots", [1, 2, 5, 10])}
-      <div class="pays">${[5, 4, 3, 2, 1, 0].map(q => `<span><img alt="" src="${pics[q]}"> x3 pays ${PAYS[q]}</span>`).join("")}<span><img alt="" src="${pics[5]}"> x2 pays 15</span><span><img alt="" src="${pics[5]}"> x1, bet back</span></div>`, `<button class="main" data-o="spin" style="flex:1">Spin</button>`);
+  // ---- the slot machines (rules.js has their reels and what they pay) ----
+  slots() { this.machine(); } rows() { this.machine(); } hold() { this.machine(); } pot() { this.machine(); }
+  get jackpot() { return this.day.pot || POT.start; }
+  machine() {
+    const m = this.page, M = MACHINES[m], pics = this.k.symbols(m), wide = m === "rows", half = m === "hold" && this.day.half; this.st = { a: half ? half.a : this.st?.a || Array.from({ length: wide ? 9 : 3 }, () => roll(m)), keep: half ? half.k : [0, 0, 0] };
+    const pay = (q, n) => `<span><img alt="" src="${pics[q]}"> x3 pays ${n}</span>`, stars = M.star.map((n, i) => n ? `<span><img alt="" src="${pics[5]}"> x${i} ${n === 1 ? ", bet back" : `pays ${n}`}</span>` : "").reverse().join("");
+    this.show(M.n, `${m === "pot" ? `<p class="jackpot">The pot: <b>${this.jackpot}</b></p>` : ""}<div class="reels${wide ? " nine" : ""}">${this.st.a.map((q, i) => m === "hold" ? `<button class="reel" data-o="keep:${i}" data-n="${i}" aria-pressed="false" disabled><img alt="" src="${pics[q]}"></button>` : `<div class="reel" data-n="${i}"><img alt="" src="${pics[q]}"></div>`).join("")}</div><p class="say big2" role="status">${this.shut || "&nbsp;"}</p>${m === "pot" ? "" : this.chips(m, wide ? [5, 10, 25, 50] : [1, 2, 5, 10])}
+      <p class="small dim">${{ slots: "Line up three the same.", rows: "Your bet's shared by five lines: across, and corner to corner. For each coin on a line:", hold: "After the first spin, tap any you want to keep. Then the rest spin again, free.", pot: `${POT.bet} coins a spin, and one of them goes in the pot. Three of the best takes it all. For a spin:` }[m]}</p>
+      <div class="pays">${m === "pot" ? `<span><img alt="" src="${pics[5]}"> x3, the pot</span>` : ""}${[5, 4, 3, 2, 1, 0].filter(q => M.pays[q]).map(q => pay(q, M.pays[q] * (m === "pot" ? POT.bet : 1))).join("")}${m === "pot" ? `<span><img alt="" src="${pics[5]}"> x2 pays 10</span><span><img alt="" src="${pics[5]}"> x1, bet back</span>` : stars}</div>`, `<button class="main" data-o="spin" style="flex:1">Spin</button>`);
+    if (half) this.halfway();
   }
+  keep(i) { const h = this.day.half; if (!h) return; h.k[i] = h.k[i] ? 0 : 1; this.k.save(); this.halfway(); }
+  halfway() { const h = this.day.half; this.r.querySelectorAll(".reel").forEach((b, i) => { b.disabled = false; b.setAttribute("aria-pressed", String(!!h.k[i])); }); for (const b of this.r.querySelectorAll(".chips button")) b.disabled = true; const e = this.$("footer .main"); e.disabled = false; e.textContent = h.k.every(Boolean) ? "Take it" : "Spin the rest"; this.say(h.k.some(Boolean) ? `Keeping ${h.k.filter(Boolean).length}` : "Tap any you want to keep"); }
   spin() {
-    const s = this.st, n = this.bet.slots; if (!s || s.go || !this.stake(n)) return; s.go = 1; const pics = this.k.symbols(), a = [0, 1, 2].map(() => REEL[rnd(REEL.length)]), won = line(a) * n; s.a = a;
-    this.back(won); this.$(".purse").textContent = this.k.coins() - won + " coins";  // (settled now, whatever happens to the reels)
-    this.$("footer .main").disabled = true; for (const b of this.r.querySelectorAll(".chips button")) b.disabled = true; this.say("&nbsp;"); this.k.fx("reel"); const t0 = performance.now(), im = [...this.r.querySelectorAll(".reel img")], stop = this.k.calm() ? [50, 100, 150] : [650, 1100, 1650], set = [0, 0, 0];
+    const s = this.st, m = this.page, wide = m === "rows", half = m === "hold" && this.day.half, n = half ? half.n : this.bet[m]; if (!s || s.go || (!half && !this.stake(n))) return; s.go = 1; const pics = this.k.symbols(m); let a, won = 0, big = false;
+    const kept = half ? half.k : []; a = (wide ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [0, 1, 2]).map(i => kept[i] ? half.a[i] : roll(m)); s.a = a; s.lines = [];
+    if (m === "hold" && !half) { this.day.half = { a, n, k: [0, 0, 0] }; this.k.save(); }  // (paid for: it's here when you come back)
+    else {
+      if (wide) for (const l of LINES) { const v = lineOf(m, l.map(i => a[i])); if (v) { won += v * n / 5; if (v > 1) s.lines.push(l); } } else won = lineOf(m, a) * n;
+      if (m === "pot") { this.day.pot = this.jackpot + 1; if (a.every(q => q === 5)) { won = this.day.pot; delete this.day.pot; big = true; } } if (half) delete this.day.half; this.back(won); this.$(".purse").textContent = this.k.coins() - won + " coins";  // (settled now, whatever happens to the reels)
+    }
+    this.$("footer .main").disabled = true; for (const b of this.r.querySelectorAll(".chips button, .reel")) b.disabled = true; for (const e of this.r.querySelectorAll(".reel")) e.classList.remove("won"); this.say("&nbsp;"); this.k.fx("reel");
+    const t0 = performance.now(), im = [...this.r.querySelectorAll(".reel img")], stop = this.k.calm() ? [50, 100, 150] : [650, 1100, 1650], set = im.map((e, i) => kept[i] ? 1 : 0); im.forEach((e, i) => { if (!set[i]) e.parentNode.classList.remove("set"); });
     const go = () => {
-      if (this.st !== s) return; const t = performance.now() - t0;
-      im.forEach((e, i) => { if (set[i]) return; if (t >= stop[i]) { set[i] = 1; e.src = pics[a[i]]; e.parentNode.className = "reel set"; this.k.fx("tap"); } else { e.src = pics[(Math.floor(t / 70) * (i + 2) + i) % 6]; } });
-      if (!set[2]) { this.raf = requestAnimationFrame(go); return; }
-      s.go = 0; this.purse(); this.slotsDone(won, n);
+      if (this.st !== s) return; const t = performance.now() - t0; let snap = 0;
+      im.forEach((e, i) => { if (set[i]) return; if (t >= stop[i % 3]) { set[i] = 1; e.src = pics[a[i]]; e.parentNode.classList.add("set"); snap = 1; } else { e.src = pics[(Math.floor(t / 70) * (i % 3 + 2) + i) % 6]; } }); if (snap) this.k.fx("tap");
+      if (!set.every(Boolean)) { this.raf = requestAnimationFrame(go); return; }
+      s.go = 0; this.purse(); if (m === "hold" && !half) { this.halfway(); return; }
+      const x = won / n; for (const l of s.lines) for (const i of l) im[i].parentNode.classList.add("won"); const e = this.$(".jackpot b"); if (e) e.textContent = this.jackpot;
+      this.k.fx(big || x >= 8 ? "win" : x > 1 ? "join" : x ? "pick" : "miss"); const c = this.k.coins(), b1 = this.$("footer .main"); b1.disabled = false; b1.textContent = "Spin"; for (const b of this.r.querySelectorAll(".chips button")) b.disabled = c < +b.dataset.o.split(":")[1];
+      this.say(big ? `<b>That's the pot! ${won} coins!</b>` : won > n ? `<b>${x >= 100 ? "The big one! " : ""}You win ${won} coins!</b>` : won === n ? "You get your bet back." : won ? `${won} back.` : "Nothing this time.");
     }; this.raf = requestAnimationFrame(go);
   }
-  slotsDone(won, n) { const m = won / n; this.k.fx(m >= 8 ? "win" : m > 1 ? "join" : m ? "pick" : "miss"); this.slots2(won > n ? `<b>${m >= 100 ? "The big one! " : ""}You win ${won} coins!</b>` : won ? "A star. You get your bet back." : "Nothing this time."); }
-  slots2(t) { const c = this.k.coins(); this.say(t); this.$("footer .main").disabled = false; for (const b of this.r.querySelectorAll(".chips button")) b.disabled = c < +b.dataset.o.split(":")[1]; }
+  // ---- roulette ----
+  felt(bets, lock, more = {}) {  // the table: numbers in threes down the middle, the rest down the side
+    const on = Object.fromEntries(bets.map(([k, n]) => [k, n])), cell = (k, r, c, h, w, cls, t) => `<button data-o="spot:${k}" class="${cls}${more.hit?.(k) ? " hit" : ""}" style="grid-area:${r}/${c}/span ${h}/span ${w}" aria-label="${spotName(k)}${on[k] ? `, ${on[k]} coins` : ""}"${lock ? " disabled" : ""}>${t}${on[k] ? `<i>${on[k]}</i>` : ""}</button>`;
+    let h = cell(0, 1, 3, 1, 3, "zero", "0"); for (let n = 1; n < 37; n++) h += cell(n, 2 + Math.floor((n - 1) / 3), 3 + (n - 1) % 3, 1, 1, red(n) ? "red" : "black", n);
+    ["low", "even", "red", "black", "odd", "high"].forEach((k, i) => { h += cell(k, 2 + i * 2, 1, 2, 1, k === "red" || k === "black" ? k : "", SPOTS[k][0]); }); ["d1", "d2", "d3"].forEach((k, i) => { h += cell(k, 2 + i * 4, 2, 4, 1, "", SPOTS[k][0]); }); ["c1", "c2", "c3"].forEach((k, i) => { h += cell(k, 14, 3 + i, 1, 1, "", SPOTS[k][0]); });
+    return `<div class="felt">${h}</div>`;
+  }
+  wheel() {
+    const s = this.st = this.st?.bets ? this.st : { bets: [] }; const n = s.bets.reduce((a, b) => a + b[1], 0);
+    this.show(GAMES.wheel, `${this.felt(s.bets, false)}<p class="say" role="status">${this.shut || (n ? `${n} coins down` : `Pick a chip, then tap where you want it. A number pays 35 to 1.`)}</p>${this.chips("wheel", [1, 5, 10, 25])}`, `${n ? `<button data-o="wipe">Clear</button>` : this.mates("wheel")}<button class="main" data-o="spinit"${n ? "" : " disabled"}>Spin</button>`);
+  }
+  spot(k) { const s = this.page === "table" ? this.tb : this.st, v = /^\d+$/.test(k) ? +k : k, b = s.bets.find(q => q[0] === v), n = s.bets.reduce((a, q) => a + q[1], 0), c = Math.min(this.bet.wheel, 200 - n, this.k.coins() - n); if (c < 1 || (!b && s.bets.length > 11)) { this.k.fx("no"); this.say(n >= 200 ? "That's the most the table takes." : c < 1 ? "You haven't got that many coins." : "That's enough places for one spin."); return; } if (b) b[1] += c; else s.bets.push([v, c]); this.redraw(); }
+  wipe() { (this.page === "table" ? this.tb : this.st).bets = []; this.redraw(); }
+  redraw() { if (this.page === "table") this.table1(true); else this[this.page](); }
+  spinit() {
+    const bets = this.st.bets, n = bets.reduce((a, b) => a + b[1], 0); if (!n || !this.stake(n)) return; const r = rnd(37), won = spun(bets, r); this.back(won); this.$(".purse").textContent = this.k.coins() - won + " coins";
+    this.show(GAMES.wheel, `<canvas class="field" width="640" height="640" aria-label="The wheel"></canvas><p class="say big2" role="status">&nbsp;</p>`, `<p class="say">${bets.map(([k, c]) => `${c} on ${spotName(k)}`).join(", ")}</p>`); this.$(".purse").textContent = this.k.coins() - won + " coins"; const run = this.st = { was: bets };
+    turnWheel(this, r, () => { this.purse(); this.k.fx(won > n ? "win" : won ? "join" : "miss"); this.say(`<b>${r}${r ? red(r) ? ", red" : ", black" : ""}.</b> ${won > n ? `You win ${won - n} coins!` : won ? `${won} back.` : "Nothing this time."}`); this.$("footer").innerHTML = `<button data-o="fresh">New bets</button><button class="main" data-o="same">Same again</button>`; }); void run;
+  }
+  fresh() { this.stop(); this.st = { bets: [] }; this.wheel(); }
+  same() { const b = this.st.was; this.stop(); this.st = { bets: b }; if (b.reduce((a, q) => a + q[1], 0) > this.k.coins()) { this.st.bets = []; this.wheel(); this.k.fx("no"); this.say("You haven't got that many coins."); return; } this.wheel(); this.spinit(); }
+  // ---- baccarat ----
+  bac(o) {
+    const s = this.st = { on: this.st?.on || "p" }, side = (n, h, k) => `<div class="hand${o && bacWin(o) === k ? " on" : ""}"><p>${n} <b>${h.length ? nine(h) : ""}</b></p><div class="row">${h.map(c => face(c)).join("")}</div></div>`;
+    this.show(GAMES.bac, `${o ? side("The banker", o.b, "b") + side("The player", o.p, "p") : `<p class="small">Two hands are dealt. Say which will get closest to 9. Tens and pictures count nothing, and only the last digit counts: 7 and 8 make 5.</p>`}<div class="three">${[["p", "Player", "pays 1 to 1"], ["t", "Tie", "pays 8 to 1"], ["b", "Banker", "pays 1 to 1, half on a six"]].map(([k, n, t]) => `<button data-o="side:${k}" aria-pressed="${s.on === k}"><b>${n}</b><span class="small">${t}</span></button>`).join("")}</div>${this.chips("bac", [5, 10, 20, 50])}<p class="say" role="status">${this.shut}</p>`, `<button class="main" data-o="bacgo" style="flex:1">Deal</button>`);
+  }
+  side(k) { this.st.on = k; this.bac(); }
+  bacgo() { const n = this.bet.bac, on = this.st.on; if (!this.stake(n)) return; const g = baccarat(deck()), won = bacPay(on, n, g), w = bacWin(g); this.back(won); this.bac(g); this.k.fx(won > n ? "win" : won ? "join" : "miss"); this.say(`<b>${w === "t" ? "A tie" : w === "p" ? "The player wins" : "The banker wins"}, ${nine(g.p)} to ${nine(g.b)}.</b> ${won > n ? `You get ${won - n} coins.` : won ? "You get your bet back." : `That's ${n} coins gone.`}`); }
+  // ---- video poker ----
+  vp(over) {
+    const h = this.day.vp || over; this.st = {}; const k = h ? drawn(h.h) : -1, live = !!this.day.vp;
+    this.show(GAMES.vp, `<div class="pays one">${DRAWS.map(([n, x], i) => `<span class="${i === k ? "hot" : ""}">${n}<b>${x * (h ? h.n : this.bet.vp)}</b></span>`).join("")}</div><div class="five">${(h ? h.h : [-1, -1, -1, -1, -1]).map((c, i) => `<button data-o="hang:${i}" aria-pressed="${!!(live && h.k[i])}"${live ? "" : " disabled"}>${face(c)}<span class="small">${live && h.k[i] ? "Kept" : "&nbsp;"}</span></button>`).join("")}</div><p class="say" role="status">${live ? (k >= 0 ? `You've got ${DRAWS[k][0].toLowerCase()}. ` : "") + "Tap the ones to keep." : over ? (over.won ? `<b>${DRAWS[k][0]}! You get ${over.won} coins.</b>` : "Nothing this time.") : this.shut || "Five cards. Keep the ones you like, and swap the rest once."}</p>${live ? "" : this.chips("vp", [1, 2, 5, 10])}`, `<button class="main" data-o="vpgo" style="flex:1">${live ? h.k.every(Boolean) ? "Keep them all" : `Swap ${h.k.filter(q => !q).length}` : "Deal"}</button>`);
+  }
+  hang(i) { const h = this.day.vp; if (!h) return; h.k[i] = h.k[i] ? 0 : 1; this.k.save(); this.vp(); }
+  vpgo() {
+    const h = this.day.vp; if (!h) { const n = this.bet.vp; if (!this.stake(n)) return; const d = deck(); this.day.vp = { d: d.slice(0, 10), h: d.slice(10, 15), k: [0, 0, 0, 0, 0], n }; this.k.save(); this.k.fx("tap"); this.vp(); return; }
+    h.h = h.h.map((c, i) => h.k[i] ? c : h.d.pop()); const k = drawn(h.h), won = k < 0 ? 0 : DRAWS[k][1] * h.n; delete this.day.vp; this.back(won); this.k.fx(k < 0 ? "miss" : k < 7 ? "win" : "join"); this.vp({ ...h, won });
+  }
   // ---- the races ----
   race() {
     if (!this.st?.race) this.st = { seed: Math.floor(chance() * 4294967296), pick: -1 };
     const s = this.st; s.race ??= race(s.seed, r => this.k.critter(r)); const R = s.race;
-    this.show(GAMES.race, `<p class="small">Pick who comes first. The number is what each coin brings back.</p><div class="list">${R.who.map((c, i) => `<button class="item" data-o="back1:${i}" aria-pressed="${s.pick === i}"><img alt="" src="${this.k.pic(c.skin, 3)}"><span class="grow"><b>${c.n}</b></span><span class="pay">${R.pays[i]}</span></button>`).join("")}</div>${this.chips("race", [5, 10, 25, 50])}<p class="say" role="status">${this.done ? `Vera's put a cover on it. "That's enough for one night. Come back tomorrow."` : ""}</p>`, `<button class="main" data-o="off1" style="flex:1"${s.pick < 0 ? " disabled" : ""}>${s.pick < 0 ? "Pick one" : `${this.bet.race} on ${R.who[s.pick].n}`}</button>`);
+    this.show(GAMES.race, `<p class="small">Pick who comes first. The number is what each coin brings back.</p><div class="list">${R.who.map((c, i) => `<button class="item" data-o="back1:${i}" aria-pressed="${s.pick === i}"><img alt="" src="${this.k.pic(c.skin, 3)}"><span class="grow"><b>${c.n}</b></span><span class="pay">${R.pays[i]}</span></button>`).join("")}</div>${this.chips("race", [5, 10, 25, 50])}<p class="say" role="status">${this.done ? `Vera's put a cover on it. "That's enough for one night. Come back tomorrow."` : ""}</p>`, `${this.mates("races")}<button class="main" data-o="off1" style="flex:1"${s.pick < 0 ? " disabled" : ""}>${s.pick < 0 ? "Pick one" : `${this.bet.race} on ${R.who[s.pick].n}`}</button>`);
   }
   back1(i) { const y = this.$(".play").scrollTop; this.st.pick = +i; this.race(); this.$(".play").scrollTop = y; }
   off1() {
@@ -180,6 +233,17 @@ export class Odds {
   }
 }
 // ---- drawing ----
+export function turnWheel(o, n, end) {  // the ball goes round, and drops where it was always going to
+  const c = o.$("canvas"), g = c.getContext("2d"), s = o.st, calm = o.k.calm(), T = calm ? 900 : 6200, slot = Math.PI * 2 / 37, at = WHEEL.indexOf(n); c.style.aspectRatio = "1"; c.style.maxWidth = "calc(100dvh - 260px)"; g.setTransform(2, 0, 0, 2, 0, 0); let t0 = 0, tick = -1;
+  const go = t => {
+    if (o.st !== s) return; t0 ||= t; const u = Math.min(1, (t - t0) / T), e = 1 - (1 - u) ** 2.4, W = calm ? 0 : t / 5200, ball = W + at * slot + (calm ? 0 : -(1 - e) * Math.PI * 14), R = u < .72 ? 142 : 142 - Math.min(1, (u - .72) / .22) * 42 - (u < .94 ? Math.abs(Math.sin((u - .72) * 42)) * 5 : 0);
+    g.fillStyle = "#1b1f3b"; g.fillRect(0, 0, 320, 320); g.save(); g.translate(160, 160); const disc = (r, f) => { g.fillStyle = f; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); }; disc(158, "#5f3d24"); disc(150, "#8a5a34"); disc(134, "#facc48"); g.save(); g.rotate(W);
+    WHEEL.forEach((v, i) => { g.fillStyle = v ? red(v) ? "#c8323f" : "#28304f" : "#2f8a4a"; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 131, (i - .5) * slot, (i + .5) * slot); g.fill(); g.save(); g.rotate(i * slot); g.translate(119, 0); g.rotate(Math.PI / 2); g.fillStyle = "#fff"; g.font = "bold 13px Atkinson, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(v, 0, 0); g.restore(); });
+    disc(84, "#5f3d24"); disc(78, "#b08355"); disc(30, "#8a5a34"); disc(12, "#facc48"); g.fillStyle = "#8a5a34"; for (let i = 0; i < 4; i++) { g.rotate(Math.PI / 2); g.fillRect(12, -4, 58, 8); } g.restore();
+    g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.arc(Math.cos(ball) * R + 2, Math.sin(ball) * R + 3, 7, 0, 7); g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.arc(Math.cos(ball) * R, Math.sin(ball) * R, 7, 0, 7); g.fill(); g.restore();
+    const k = Math.floor((ball - W) / slot / 3); if (k !== tick && u > .05 && u < .96) { tick = k; o.k.fx("step"); } if (u >= 1 && !s.told) { s.told = 1; end(); } if (!calm || u < 1) o.raf = requestAnimationFrame(go);
+  }; o.raf = requestAnimationFrame(go);
+}
 export function track(o, R, mine, end) {  // o: whoever has a canvas, a raf and an st
   const c = o.$("canvas"), g = c.getContext("2d"), s = o.st, ims = R.who.map(q => { const im = new Image(); im.src = o.k.pic(q.skin, 3); return im; }), W = 320, H = 320, lane = 54, top = 34; c.style.aspectRatio = "1"; c.style.maxWidth = "calc(100dvh - 210px)"; g.setTransform(2, 0, 0, 2, 0, 0); g.imageSmoothingEnabled = false;
   const calm = o.k.calm(); let t0 = 0, step = 0; const go = t => {
