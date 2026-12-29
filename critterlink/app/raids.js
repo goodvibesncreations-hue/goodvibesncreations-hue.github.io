@@ -6,24 +6,27 @@ import { sha, hex, b64, un64, text } from "./camps.js";
 import { ringBox } from "./bell.js";
 const enc = new TextEncoder(), dec = new TextDecoder(), int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 export const TURN = 20000, SHOW = 1250, SEATS = 6, PARTY = 4;
+const COST = [0, 0, 2, 0, 1, 1, 1, 2, 3, 2, 2];  // skills.h
 const GONE = 20, TAKE = 25, LOBBY = 900000, OLD = 3600000;
 const card = c => typeof c === "string" && /^[0-9a-f]{48}$/.test(c), hex32 = v => typeof v === "string" && /^[0-9a-f]{32}$/.test(v), key64 = v => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
+const four = v => int(v, 4194304, 8388607);
 // What the others wrote is only ever these things, whatever they wrote.
 export function cleanRun(q) {
   if (!q || !int(q.t, 0, 999) || !["lobby", "fight", "off"].includes(q.ph) || !Array.isArray(q.b) || !int(q.b[0], 0, 4294967295) || !int(q.b[1], 0, 999)) return null;
   const r = { t: q.t, ph: q.ph, b: [q.b[0], q.b[1]] };
   if (q.ph !== "fight") return r;
-  if (!int(q.d, 0, 4294967295) || !Array.isArray(q.p) || q.p.length < 2 || q.p.length > PARTY || typeof q.h !== "string" || !/^([0-3]{4}){0,30}$/.test(q.h)) return null;
+  if (!int(q.d, 0, 4294967295) || !Array.isArray(q.p) || q.p.length < 2 || q.p.length > PARTY || typeof q.h !== "string" || !(q.a ? /^([0-9af]{4}){0,30}$/ : /^([0-3]{4}){0,30}$/).test(q.h)) return null;
+  if (q.a) { if (!Array.isArray(q.a) || q.a.length !== q.p.length || !q.a.every(four)) return null; r.a = [...q.a]; }  // everyone's phone has attacks: which each of them brings
   r.d = q.d; r.h = q.h; r.p = q.p.map(m => Array.isArray(m) && int(m[0], 0, SEATS) && card(m[2]) ? [m[0], text(m[1], 10) || "Someone", m[2]] : null);
   return r.p.includes(null) || new Set(r.p.map(m => m[0])).size !== r.p.length ? null : r;
 }
 export function cleanSeat(o, s) {
   if (!o || o.v !== 1 || o.s !== s || !card(o.c)) return null;
-  return { s, n: text(o.n, 10) || "Someone", c: o.c, left: o.left === 1 ? 1 : 0, mv: Array.isArray(o.mv) && int(o.mv[0], 0, 30) && int(o.mv[1], 1, 3) ? [o.mv[0], o.mv[1]] : null, run: cleanRun(o.run) };
+  return { s, n: text(o.n, 10) || "Someone", c: o.c, left: o.left === 1 ? 1 : 0, k: four(o.k) ? o.k : 0, mv: Array.isArray(o.mv) && int(o.mv[0], 0, 30) && (int(o.mv[1], 1, 10) || o.mv[1] === 15) ? [o.mv[0], o.mv[1]] : null, run: cleanRun(o.run) };
 }
-export const book = (run, rounds = 99) => `${run.d} ${run.b[0]} ${run.b[1]} ${run.p.length} ${run.p.map(m => m[2]).join(" ")} ${run.h.slice(0, rounds * 4)}`;
+export const book = (run, rounds = 99) => `${run.d} ${run.b[0]} ${run.b[1]} ${run.p.length} ${run.p.map(m => m[2]).join(" ")}${run.a ? " A " + run.a.join(" ") : ""} ${run.h.slice(0, rounds * 4)}`;
 export class Raids {
-  // k: name(), keep(o): save it.  ended(why): it's over before it began.  got(what, xp): the prize
+  // k: name(), pack(pick): its four attacks as a number, keep(o): save it.  ended(why): it's over before it began.  got(what, xp): the prize
   constructor(line, hooks) { this.l = line; this.x = line.e.x; this.k = hooks; this.r = null; this.at = 0; this.busy = false; this.out = []; this.clear(); }
   clear() { this.seats = {}; this.sent = ""; this.pushed = -1e9; this.bad = 0; this.heard = 0; this.shown = -1; this.view = null; this.show = null; this.pickAt = 0; this.dueAt = 0; this.dueFor = -1; this.asks = {}; this.prize = null; }
   save() { this.k.keep(this.r); }
@@ -46,8 +49,9 @@ export class Raids {
   find(pick) {
     const [d, sp] = this.l.e.str(this.x.raid_boss()).split(" ").map(Number), id = (new DataView(this.rnd(4).buffer).getUint32(0) | 1) >>> 0;
     this.x.raid_found();
-    this.begin({ id, room: hex(this.rnd(16)), key: hex(this.rnd(32)), seat: 0, host: 1, by: "", c: this.l.e.str(this.x.raid_card(pick)), born: Date.now(), run: { t: 0, ph: "lobby", b: [d, sp] }, from: 0 });
+    this.begin({ id, room: hex(this.rnd(16)), key: hex(this.rnd(32)), seat: 0, host: 1, by: "", c: this.l.e.str(this.x.raid_card(pick)), k: this.four(pick), born: Date.now(), run: { t: 0, ph: "lobby", b: [d, sp] }, from: 0 });
   }
+  four(pick) { return this.k.pack ? this.k.pack(pick) : 0; }
   async peek(i, id) {  // what a friend's invitation says: {by, room, key, b}, "late" or null
     const n = await this.note(i, id, true); if (!n || !this.l.ticket) return null;
     const t = await this.ask({ r: n[0], s: 0 }); if (!Array.isArray(t)) return null;
@@ -56,7 +60,7 @@ export class Raids {
     const h = s[0] && cleanSeat(await this.open(this.un(o.key), s[0][2]), 0);
     return h && !h.left && h.run && h.run.ph === "lobby" && s[0][1] < 180 ? { id, room: o.room, key: o.key, b: h.run.b } : "late";
   }
-  join(v, by, pick) { this.begin({ id: v.id, room: v.room, key: v.key, seat: 1, host: 0, by, c: this.l.e.str(this.x.raid_card(pick)), born: Date.now(), run: { t: 0, ph: "lobby", b: v.b }, from: 0 }); }
+  join(v, by, pick) { this.begin({ id: v.id, room: v.room, key: v.key, seat: 1, host: 0, by, c: this.l.e.str(this.x.raid_card(pick)), k: this.four(pick), born: Date.now(), run: { t: 0, ph: "lobby", b: v.b }, from: 0 }); }
   back(r) {  // the app was closed in the middle of one
     if (!r || !int(r.id, 1, 4294967295) || !hex32(r.room) || !key64(r.key) || !card(r.c) || !cleanRun(r.run) || !(Date.now() - r.born < OLD)) { if (r) this.k.keep(null); return; }
     r.run = cleanRun(r.run); r.want = cleanRun(r.want); r.seat = int(r.seat, 0, SEATS) ? r.seat : 1; this.begin(r); if (r.run.ph === "fight") this.shown = r.run.h.length / 4;
@@ -75,9 +79,11 @@ export class Raids {
     const mine = [0, this.k.name() || "Me", r.c], ok = m => this.see({ d: 1, b: r.run.b, p: [mine, m], h: "" }, 0);
     const p = [mine, ...this.here.filter(o => o.s && o.age < 60).map(o => [o.s, o.n, o.c]).filter(ok).slice(0, PARTY - 1)];
     if (p.length < 2) return false;
-    this.r.want = { t: 0, ph: "fight", b: r.run.b, d: new DataView(this.rnd(4).buffer).getUint32(0), p, h: "" }; this.save(); this.at = 0; return true;
+    const a = p.map(m => m[0] === 0 ? r.k : this.seats[m[0]].k);
+    this.r.want = { t: 0, ph: "fight", b: r.run.b, d: new DataView(this.rnd(4).buffer).getUint32(0), p, h: "", ...(a.every(four) ? { a } : {}) }; this.save(); this.at = 0; return true;  // (someone's app is from before attacks: Attack, Guard and Special for everyone)
   }
-  move(m) { const v = this.view; if (!v || v.over || this.show || v.hp[this.me] <= 0 || (this.r.mv && this.r.mv[0] === this.shown)) return; if (m === 3 && v.en[this.me] < 2) return; this.r.mv = [this.shown, m]; this.save(); this.at = 0; }
+  move(m) { const v = this.view; if (!v || v.over || this.show || v.hp[this.me] <= 0 || (this.r.mv && this.r.mv[0] === this.shown)) return; if (v.sk ? !this.can(m) : m > 3 || (m === 3 && v.en[this.me] < 2)) return; this.r.mv = [this.shown, m]; this.save(); this.at = 0; }
+  can(id) { const v = this.view, s = v.sk[this.me]; return id === 15 || (s.set.includes(id) && v.en[this.me] >= COST[id] && !(id === 9 && s.wind)); }
   leave() {  // tell them, even if it takes a few tries
     const r = this.r; if (!r) return;
     const o = this.mine(); o.left = 1; if (r.host && this.lobby) o.run = { ...r.run, ph: "off" };
@@ -86,13 +92,13 @@ export class Raids {
   }
   uncall() { for (const i in this.asks) this.x.raid_invite(+i, 0); this.asks = {}; }
   end() { this.uncall(); this.r = null; this.clear(); this.x.raid_on(0); this.k.keep(null); }
-  mine() { const r = this.r, o = { v: 1, s: r.seat, n: this.k.name() || "Someone", c: r.c }; if (r.mv) o.mv = r.mv; if (r.from === r.seat) o.run = r.run; return o; }
+  mine() { const r = this.r, o = { v: 1, s: r.seat, n: this.k.name() || "Someone", c: r.c }; if (r.k) o.k = r.k; if (r.mv) o.mv = r.mv; if (r.from === r.seat) o.run = r.run; return o; }
   // The next line of the book, when it's mine to write: once everyone's picked, or time's up.
   next(now) {
     const r = this.r, k = r.run.h.length / 4, v = this.see(r.run, k); if (!v || v.over) return null;
     if (this.dueFor !== k) { this.dueFor = k; this.dueAt = now + TURN + 1500 + v.acts.length * SHOW; }
     let h = "", all = true; const soon = now > this.dueAt - TURN + 6000, asleep = i => soon && k > 1 && r.run.h[(k - 1) * 4 + i] === "0" && r.run.h[(k - 2) * 4 + i] === "0";  // missed two in a row: no long wait for them
-    r.run.p.forEach((m, i) => { const o = m[0] === r.seat ? r : this.seats[m[0]], mv = o && o.mv && o.mv[0] === k ? o.mv[1] : 0; if (v.hp[i] > 0 && !mv && !this.gone(m[0]) && !asleep(i)) all = false; h += v.hp[i] > 0 ? mv : 0; });
+    r.run.p.forEach((m, i) => { const o = m[0] === r.seat ? r : this.seats[m[0]], mv = o && o.mv && o.mv[0] === k ? o.mv[1] : 0; if (v.hp[i] > 0 && !mv && !this.gone(m[0]) && !asleep(i)) all = false; h += (v.hp[i] > 0 && (r.run.a || mv < 4) ? mv : 0).toString(16); });
     return all || now > this.dueAt ? { ...r.run, h: r.run.h + h.padEnd(4, "0") } : null;
   }
   // Called often; talks when it's time.

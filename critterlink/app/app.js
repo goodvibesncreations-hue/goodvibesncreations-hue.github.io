@@ -96,6 +96,7 @@ function homePage() {
 }
 const MOVE = ["", "attacks", "guards", "uses its special"], EFFECT = ["It's burning hotter.", "Its bark hardens.", "It's crackling with charge.", "It feels better.", "The other one's gone dim."];
 const lists = {}, skills = new Skills({ s: () => world.s, list: el => lists[el] ??= JSON.parse(eng.str(x.skill_list(el))), usual: lv => { const u = x.skill_usual(lv); return [0, 4, 8, 12].map(b => u >> b & 15).filter(Boolean); }, save: () => keepWorld() });
+const DID = ["is burning hotter.", "covers everyone in bark.", "is crackling with charge.", "", "dims the boss."];
 const nrg = n => n ? `${n} energy` : "Free", beats = (a, b) => a > 3 || b > 3 ? 0 : (a + 1) % 4 === b ? 1 : (b + 1) % 4 === a ? -1 : 0;
 const state = q => [q[0] && "Burning", q[1] && "Weakened", q[2] && "Tough", q[3] > 0 ? "Fired up" : q[3] < 0 && "Dimmed", q[4] && "Charged"].filter(Boolean).join(", ");
 function fightPage() {
@@ -176,7 +177,7 @@ function morePage() {
   <h2>Notifications</h2>${bellSwitch()}
   <h2>Record</h2><p>${S.wins} won and ${S.losses} lost against friends. ${S.tier[0] + S.tier.slice(1).toLowerCase()} rank, ${S.rank} points.</p>
   ${installer ? `<button class="main" data-act="install" style="margin-top:20px;width:100%">Add to Home Screen</button>` : ""}
-  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.29 (ec10)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
+  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.29 (1b32)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
   <button class="quiet" data-act="restoreOn" style="padding-left:0">Bring back critters from a backup code</button></div>`;
 }
 
@@ -353,9 +354,11 @@ function raidPage() {
     const out = raids.view.hp[me] <= 0, stomp = (raids.view.round + 1) % 4 === 0, wait = run.p.filter((m, i) => raids.view.hp[i] > 0 && !raids.picked(i) && !raids.gone(m[0])).map(m => esc(m[1]));
     t = busy ? rx.say || "" : out ? "You're out. The others are still fighting." : mine ? wait.length ? `Waiting for ${wait.slice(0, 2).join(" and ")}` : "Here it comes" : `${stomp ? "It's about to stomp on everyone!" : `Round ${raids.view.round + 1}. Pick a move`} ${raids.left} s`;
     const d = busy || mine || out ? " disabled" : "";
-    b = `<div class="row moves"><button data-act="rmove" data-i="1"${d}>Attack<span>A quick hit</span></button><button data-act="rmove" data-i="2"${d}>Guard<span>Half damage</span></button><button data-act="rmove" data-i="3"${d || (en[me] < 2 ? " disabled" : "")}>Special<span>Uses 2 energy</span></button></div>`;
+    if (raids.view.sk) { const s = raids.view.sk[me], c = raids.view.party[me]; b = `<div class="four">${s.set.map(id => { if (!id) return ""; const q = skills.one(c, id), m = q.pw ? beats(q.el, v.boss.el) : 0, on = raids.r.mv && raids.r.mv[0] === raids.shown && raids.r.mv[1] === id; return `<button class="el-${EL[q.el]}${on && mine ? " picked" : ""}" data-act="rmove" data-i="${id}"${d || (raids.can(id) ? "" : " disabled")}>${q.n}<span>${id === 9 && s.wind ? "Used" : nrg(q.cost)}${m > 0 ? ", strong" : m < 0 ? ", weak" : ""}</span></button>`; }).join("")}</div><button class="guard" data-act="rmove" data-i="15"${d}>Guard<span>Blocks, and builds energy</span></button>`; }
+    else b = `<div class="row moves"><button data-act="rmove" data-i="1"${d}>Attack<span>A quick hit</span></button><button data-act="rmove" data-i="2"${d}>Guard<span>Half damage</span></button><button data-act="rmove" data-i="3"${d || (en[me] < 2 ? " disabled" : "")}>Special<span>Uses 2 energy</span></button></div>`;
   }
-  return `<div class="head bosshead"><div class="wide"><div class="row"><h2>${esc(v.boss.n)}</h2>${p ? "" : `<button class="quiet" data-act="raidleave">Leave</button>`}</div><p>Level ${v.boss.lv} boss <span class="${EL[v.boss.el]}">${EL[v.boss.el]}</span></p>${bar(n)}${pips(n)}</div></div><div class="soil low">${party}<div class="tellrow"><p class="tell" role="status">${raids.bad > 2 ? "Reconnecting" : t}</p>${p ? "" : pips(me)}</div>${b}</div>`;
+  const bs = !busy && !p && raids.view.st, on = bs ? [bs.burn && "Burning", bs.soft && "Weakened", bs.weak && "Dimmed", bs.tough && "Your side's in bark"].filter(Boolean).join(", ") : "";
+  return `<div class="head bosshead"><div class="wide"><div class="row"><h2>${esc(v.boss.n)}</h2>${p ? "" : `<button class="quiet" data-act="raidleave">Leave</button>`}</div><p>Level ${v.boss.lv} boss <span class="${EL[v.boss.el]}">${EL[v.boss.el]}</span></p>${bar(n)}${pips(n)}${on ? `<p class="small state">${on}</p>` : ""}</div></div><div class="soil low${raids.view.sk ? " tight" : ""}">${party}<div class="tellrow"><p class="tell" role="status">${raids.bad > 2 ? "Reconnecting" : t}</p>${p ? "" : pips(me)}</div>${b}</div>`;
 }
 const SPOT = [[.13, 14], [.34, 6], [.05, -20], [.27, -26]];
 function raidDraw(t, by) {
@@ -368,14 +371,20 @@ function raidDraw(t, by) {
     const i = Math.floor(dtAll / SHOW); dt = dtAll % SHOW;
     if (i < v.acts.length) a = v.acts[i]; else end = true;
     const hp = [...was.hp], landed = a && dt > 330, upto = i + (landed ? 1 : 0);  // everyone's health, as far as we've got
-    v.acts.slice(0, upto).forEach(q => { if (q.to < 0) for (let k = 0; k < n; k++) hp[k] = v.hp[k]; else if (q.m !== 2) hp[q.to] = Math.max(0, hp[q.to] - q.dmg); });
+    v.acts.slice(0, upto).forEach(q => { if (q.hp) q.hp.forEach((h, k) => { hp[k] = h; }); else if (q.to < 0) for (let k = 0; k < n; k++) hp[k] = v.hp[k]; else if (q.m !== 2) hp[q.to] = Math.max(0, hp[q.to] - q.dmg); });
     rx.hp = end ? v.hp : hp;
     const cue = show.k + "," + i + (landed ? "b" : "a");
     if (cue !== rx.cue) {
       rx.cue = cue;
       if (a) {
         const c = a.by === n ? v.boss : v.party[a.by], who = a.by === n ? (v.party.some(q => q.n === v.boss.n) ? "The boss" : esc(v.boss.n)) : a.by === raids.me ? esc(c.n) : `${esc(raids.r.run.p[a.by][1])}'s ${esc(c.n)}`, at1 = a.to >= 0 && a.to < n ? (a.to === raids.me ? " at you" : ` at ${esc(raids.r.run.p[a.to][1])}`) : "";
-        if (!landed) { snd.fx(a.m === 2 ? "guard" : a.m === 3 ? "special" : "attack", c.el); rx.say = a.m === 4 ? `${who} stomps on everyone!` : a.m === 2 ? `${who} guards.` : `${who} ${a.m === 3 ? "goes all out" : "strikes"}${at1}.`; }
+        if (v.sk && (a.id || a.m === 6)) {  // somebody's attack (the boss's own are below)
+          const to = a.to >= 0 && a.to < n ? v.party[a.to] : null, them = to && a.to !== a.by ? (a.to === raids.me ? `your ${esc(to.n)}` : `${esc(raids.r.run.p[a.to][1])}'s ${esc(to.n)}`) : "";
+          const hurt = ` ${a.dmg} damage${a.f & 2 ? ", a perfect hit" : ""}${a.f & 4 ? ", super strong" : a.f & 8 ? ", not very strong" : ""}.`, heal = a.heal ? ` +${a.heal} health${them ? " for " + them : ""}.` : "";
+          if (!landed) snd.fx(a.m === 6 ? "strong" : a.m === 2 || a.m === 5 ? "guard" : a.m === 3 ? "special" : "attack", a.m === 6 ? 0 : a.el);
+          else if (a.m !== 2) snd.fx(a.f & 1 ? "miss" : a.m === 5 || a.m === 3 || a.f & 4 ? "strong" : a.f & 8 ? "weak" : "hit");
+          rx.say = a.m === 6 ? `The boss is still burning.${landed ? hurt : ""}` : a.m === 2 ? `${who} guards.` : `${who} uses ${skills.one(c, a.id).n}.${!landed ? "" : a.f & 1 ? " It missed!" : a.m === 5 ? heal || (a.id === 9 || c.el === 3 ? " Everyone's at full health." : ` It ${DID[c.el]}`) : hurt + heal}`;
+        } else if (!landed) { snd.fx(a.m === 2 ? "guard" : a.m === 3 ? "special" : "attack", c.el); rx.say = a.m === 4 ? `${who} stomps on everyone!` : a.m === 2 ? `${who} guards.` : `${who} ${a.m === 3 ? "goes all out" : "strikes"}${at1}.`; }
         else if (a.m !== 2) { snd.fx(a.f & 1 ? "miss" : a.f & 16 ? "guard" : a.m >= 3 || a.f & 4 ? "strong" : a.f & 8 ? "weak" : "hit"); rx.say += a.f & 1 ? " It missed!" : ` ${a.dmg} damage${a.f & 2 ? ", a perfect hit" : ""}${a.f & 4 ? ", super strong" : a.f & 8 ? ", not very strong" : ""}${a.f & 16 ? ", blocked" : ""}.`; }
       } else if (end && v.over) snd.fx("faint");
       render();
@@ -383,16 +392,17 @@ function raidDraw(t, by) {
   } else { if (rx.k >= 0 && rx.k !== raids.shown - 1) rx.k = -1; rx.hp = null; }
   const hp = show ? rx.hp : was.hp;
   const one = (c, k, cx, y, size, dir) => {
-    let pose = 1, pt = t + k * 900, burst = -1; const mineNow = a && a.by === k, hit = a && dt > 330 && a.m !== 2 && (a.to === k || (a.to < 0 && k < n && was.hp[k] > 0));
-    if (mineNow && a.m !== 2) { pose = 4; pt = Math.min(dt, 639); }
-    if (hit) { const u = dt - 330; if (a.f & 1) { if (u < 460) { pose = 6; pt = u; } } else if (u < 520) { pose = 5; pt = u; if (a.m === 3) burst = (a.by === n ? v.boss : v.party[a.by]).el; } }
+    let pose = 1, pt = t + k * 900, burst = -1; const mineNow = a && a.by === k, hit = a && dt > 330 && a.m !== 2 && a.m !== 5 && (a.to === k || (a.to < 0 && k < n && was.hp[k] > 0));
+    if (mineNow && a.m !== 2 && a.m !== 5 && a.m !== 6) { pose = 4; pt = Math.min(dt, 639); }
+    if (hit) { const u = dt - 330; if (a.f & 1) { if (u < 460) { pose = 6; pt = u; } } else if (u < 520) { pose = 5; pt = u; if (a.m === 3 || a.m === 6) burst = a.el ?? (a.by === n ? v.boss : v.party[a.by]).el; } }
+    if (a && a.m === 5 && dt < 760 && (a.to === n ? k === a.by : a.to === k || (a.to < 0 && k < n && hp[k] > 0))) burst = v.party[a.by].el;
     if (hp[k] <= 0 && !hit) { pose = 7; pt = rx["down" + k] ? t - rx["down" + k] : (rx["down" + k] = t, 0); if (pt > 2600) return; } else if (hp[k] > 0) rx["down" + k] = 0;
     if (calm.matches && pose === 1) pt = 1500;
     put1(x.draw(c.skin, k === n ? 3 : c.st, pose, pt, size, 0, dir, 0, burst), cx, y);
-    if (show && k < n && hp[k] > 0 && v.acts.some((q, i) => q.m === 2 && q.by === k && (i < Math.floor(dtAll / SHOW) || q === a))) { const g = stage.getContext("2d", SOFT); g.save(); g.translate(cx, y); g.scale(.64, .64); shield(g, 0, 0, t, hit && a.f & 16 ? (dt - 330) / 500 : -1, calm.matches); g.restore(); }
+    if (show && k < n && hp[k] > 0 && v.acts.some((q, i) => q.m === 2 && q.by === k && (i < Math.floor(dtAll / SHOW) || q === a))) { const g = stage.getContext("2d", SOFT); g.save(); g.translate(cx, y); g.scale(.64, .64); shield(g, 0, 0, t, hit && (a.f & 16 || a.to < 0) ? (dt - 330) / 500 : -1, calm.matches); g.restore(); }
   };
   const far = Math.max(-30, 60 - by);  // (little room above the ground: nobody's head goes off the top)
-  one(v.boss, n, W * .71, by + 2, 136, -1);
+  one(v.boss, n, W * .71, by + 2, Math.max(88, Math.min(136, by - 46)), -1);  // (on a short screen it stays below its own health)
   [2, 3, 1, 0].forEach(k => { if (k < n) one(v.party[k], k, W * SPOT[k][0] + 12, by + Math.max(SPOT[k][1], far), 60, 1); });
 }
 const PRIZE = 12, ASIDE = new Set(), LATE = new Set(); let peeking = false;
@@ -443,9 +453,9 @@ function startBell() {
   bell.clear();
 }
 function startRaids() {
-  raids = new Raids(line, { name: () => S.name, keep: o => { if (o) keep.set("clRaid", JSON.stringify(o)); else try { localStorage.removeItem("clRaid"); } catch (e) {} },
+  raids = new Raids(line, { name: () => S.name, pack: i => { const c = goes(i); skills.bring(c, x); return x.skills_pack(c.lv) >>> 0; }, keep: o => { if (o) keep.set("clRaid", JSON.stringify(o)); else try { localStorage.removeItem("clRaid"); } catch (e) {} },
     ended: w => { talk = null; say("Boss raid", { off: "The raid was called off.", late: "The raid started without you.", full: "The party's already full.", long: "Nobody came in time, and the boss wandered off." }[w]); render(); },
-    got: p => { S = eng.state(); snd.fx(p.won ? "win" : "lose"); if (p.won && p.xp && world) earn(PRIZE); render(); } });
+    got: p => { S = eng.state(); snd.fx(p.won ? "win" : "lose"); if (p.won && p.xp && world) earn(PRIZE); if (raids.view.sk && p.what !== 1 && raids.me >= 0) { const u = {}, h = raids.r.run.h; for (let i = raids.me; i < h.length; i += 4) { const id = parseInt(h[i], 16); if (id && id < 11) u[id] = (u[id] || 0) + 1; } for (const [n, r] of skills.practise(raids.view.party[raids.me], u)) toast(`${n} is now rank ${r}`); } render(); } });
   try { raids.back(JSON.parse(keep.get("clRaid"))); } catch (e) {}
 }
 
@@ -457,12 +467,13 @@ const SOFT = { willReadFrequently: true };  // drawn by the processor, there and
 const actors = [0, 1, 2, 3, 4, 5, 6, 7].map(() => { const c = document.createElement("canvas"); c.width = c.height = 192; return c; }); let turn4 = 0;
 const safeBottom = () => tabs.hidden ? parseFloat(getComputedStyle(tabs).paddingBottom) || 0 : 0;
 const at = { lay: "", W: 0, H: 0, ground: 0, key: "", stars: [] };
+const layKey = m => m + restoring + (m === "raid" && raids.view && raids.view.sk ? 1 : 0);
 function layout() {
   const r = $("app").getBoundingClientRect();
   const probe = tabs.hidden ? 60 : tabs.offsetHeight || 60;
   at.W = r.width; at.H = r.height;
-  const m = mode(), low = { install: 306, lock: restoring ? 290 : 322, egg: 190, fight: S.fight && S.fight.sk ? (S.fight.sk.set[2] ? 288 : 224) : 190, raid: 246, wild: 190 }[m];  // how much soil the controls need
-  at.lay = m + restoring;
+  const m = mode(), low = { install: 306, lock: restoring ? 290 : 322, egg: 190, fight: S.fight && S.fight.sk ? (S.fight.sk.set[2] ? 288 : 224) : 190, raid: raids && raids.view && raids.view.sk ? (raids.view.sk[raids.me]?.set[2] ? 340 : 282) : 246, wild: 190 }[m];  // how much soil the controls need
+  at.lay = layKey(m);
   at.ground = Math.round((r.height - (low ? low + safeBottom() : probe + 176) - 68) / 4) * 4;
   scene.width = Math.ceil(r.width / 4); scene.height = Math.ceil(r.height / 4);
   stage.width = Math.ceil(r.width / 2); stage.height = Math.ceil(r.height / 2);
@@ -528,7 +539,7 @@ function frame(t) {
   if (!S || document.hidden) return;
   const m = mode(), on = ["install", "lock", "egg", "home", "fight", "raid", "wild"].includes(m);
   if (m === "world" && world && at.W) {
-    if (at.lay !== m + restoring) { layout(); render(); }
+    if (at.lay !== layKey(m)) { layout(); render(); }
     if (!talk && !S.with && !$("wipe") && over.hidden) world.tick(t); else world.last = t;
     if (t - drawn < 24) return;
     drawn = t;
@@ -542,7 +553,7 @@ function frame(t) {
   stage.style.visibility = scene.style.visibility = on ? "" : "hidden";
   if (!on || t - drawn < (calm.matches && m !== "fight" && m !== "raid" ? 500 : 45)) return;
   drawn = t;
-  if (at.lay !== m + restoring) { layout(); render(); if (mode() !== m) return; }  // (something ended just then)
+  if (at.lay !== layKey(m)) { layout(); render(); if (mode() !== m) return; }  // (something ended just then)
   const biome = S.place ? S.place.biome : 0, min = S.place && S.place.zone === 18 ? 30 : +(debug.get("min") || S.min), bi = +(debug.get("biome") || biome), key = [bi, Math.floor(min / 10), at.W, at.H].join();
   if (key !== at.key) {
     const p = paint(scene, bi, min, at.ground / 4);
@@ -945,7 +956,7 @@ function attackPage() {
   const c = everyone().find(q => q.d === ask.atk); if (!c) return "";
   const e = skills.of(c), l = skills.list(c), row = q => { const on = e.m.includes(q.id), open = q.lv <= c.lv, n = e.u[q.id] || 0, r = skills.rank(c, q.id);
     return `<button class="item atk" data-act="atk1" data-i="${q.id}" aria-pressed="${on}"${open ? "" : " disabled"}><span class="grow"><b>${q.n}</b>${q.t}<br><span class="small dim">${open ? `<span class="${EL[q.el]}">${q.id === 1 || q.id === 3 || q.id === 6 || q.id === 9 ? "plain" : EL[q.el]}</span>${q.pw ? `, power ${q.pw * 10}` : ""}, ${nrg(q.cost).toLowerCase()}.<br>Rank ${r}${r < 5 ? `, next in ${USES[r] - n} uses` : ", the best there is"}` : `Learns it at level ${q.lv}`}</span></span><span class="tick">${on ? "In" : ""}</span></button>`; };
-  return sheet(`${esc(c.n)}'s attacks`, `<p>Pick up to four to take into battle. Guard's always there too. An attack gets stronger the more it's used.</p><div>${l.map(row).join("")}</div><p class="small dim">You both bring your own attacks to a battle with a friend. If their watch or CYD hasn't been updated yet, it's Attack, Guard and Special. Raids always are, and in the cup everyone brings the same kind of set.</p><button class="main" data-act="close">Done</button>`);
+  return sheet(`${esc(c.n)}'s attacks`, `<p>Pick up to four to take into battle. Guard's always there too. An attack gets stronger the more it's used.</p><div>${l.map(row).join("")}</div><p class="small dim">You bring your own attacks to battles with friends and to boss raids. If somebody there hasn't got the update yet, it's Attack, Guard and Special. In the cup everyone brings the same kind of set.</p><button class="main" data-act="close">Done</button>`);
 }
 const learned = [];
 function learnBeat() {

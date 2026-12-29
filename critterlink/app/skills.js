@@ -36,9 +36,12 @@ export class Skills {
   use(id) { if (this.used) this.used[id] = (this.used[id] || 0) + 1; }
   // The battle's over: what it practised. Back come the attacks that went up a rank.
   end(f) {
-    if (!f || !f.sk || !this.used || this.done === f.id) return []; this.done = f.id; const e = this.of(f.me), up = [];
-    for (const [id, n] of Object.entries(this.used)) { const a = rankOf(e.u[id] || 0); e.u[id] = Math.min(999, (e.u[id] || 0) + n); if (rankOf(e.u[id]) > a) up.push([this.one(f.me, +id).n, rankOf(e.u[id])]); }
-    this.used = null; this.k.save(); return up;
+    if (!f || !f.sk || !this.used || this.done === f.id) return []; this.done = f.id; const u = this.used; this.used = null; return this.practise(f.me, u);
+  }
+  practise(c, used) {
+    const e = this.of(c), up = [];
+    for (const [id, n] of Object.entries(used)) { const a = rankOf(e.u[id] || 0); e.u[id] = Math.min(999, (e.u[id] || 0) + n); if (rankOf(e.u[id]) > a) up.push([this.one(c, +id).n, rankOf(e.u[id])]); }
+    this.k.save(); return up;
   }
 }
 // The shield, while one's guarding. hit: 0..1 since something bounced off it, or -1
