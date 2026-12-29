@@ -3,7 +3,7 @@
 // table I've called them to, and how our games stand. We each keep every move, so neither phone can make one up.
 import { sha, hex, text } from "./camps.js";
 import { callBox, moveBox } from "./bell.js";
-import { DUELS, replay, codes } from "./rules.js";
+import { DUELS, replay, codes, may } from "./rules.js";
 import { GAMES } from "./tables.js";
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi, hx = (v, n) => typeof v === "string" && new RegExp(`^[0-9a-f]{${n}}$`).test(v);
 export const STALE = 3 * 86400000;  // no move for this long, and either of you can start again
@@ -23,7 +23,7 @@ export class Parlour {
   canStart(key, kind) { const v = this.view(key, kind); return !v || v.over || (this.k.now() - v.q.at > STALE); }
   begin(key, kind, c = 1, more = {}) { if (!this.canStart(key, kind)) return false; const was = this.duel(key, kind), f = this.all[key] ??= {}; f[kind] = { n: (was ? was.n : 0) + 1, id: crypto.getRandomValues(new Uint32Array(1))[0], c, m: "", at: this.k.now(), ...more }; this.k.save(); return true; }
   play(key, kind, x) {  // x: where, or "!" to give up
-    const v = this.view(key, kind); if (!v || !v.mine) return null; const D = DUELS[kind]; if (x !== "!" && !D.moves(v.g).includes(x)) return null;
+    const v = this.view(key, kind); if (!v || !v.mine) return null; const D = DUELS[kind]; if (x !== "!" && !may(D, v.g, x)) return null;
     v.q.m += x === "!" ? "!" : D.code(x); v.q.at = this.k.now(); const w = this.view(key, kind); if (!w.mine) this.ring(key, "d"); this.k.save(); return w;  // (a jump or a dart might not be the end of the turn)
   }
   ring(key, what) { if (!this.bells.some(b => b[0] === key && b[1] === what)) this.bells.push([key, what]); this.tried = -1e12; }
@@ -31,7 +31,9 @@ export class Parlour {
   uncall() { this.table = null; this.tried = -1e12; }
   get turns() { let n = 0; for (const f of this.k.friends()) for (const k in DUELS) { const v = this.view(f.key, k); if (v && v.mine && v.q.m) n++; } return n; }
   async box(raw) { return hex((await sha(raw, "arcade")).slice(0, 16)); }
-  blob(key) { const f = this.all[key] || {}, d = {}, t = this.table; for (const k in DUELS) if (f[k] && f[k].m) d[k] = { n: f[k].n, id: f[k].id, c: f[k].c, m: f[k].m }; return { v: 1, d, ...(t && t.to.includes(key) ? { call: { id: t.id, room: t.room, key: t.key, g: t.g } } : {}) }; }
+  blob(key) { const f = this.all[key] || {}, d = {}, t = this.table; for (const k in DUELS) if (f[k] && f[k].m) d[k] = { n: f[k].n, id: f[k].id, c: f[k].c, m: f[k].m };
+    const done = Object.keys(d).filter(k => this.view(key, k).over).sort((a, b) => f[a].at - f[b].at); while (done.length > 1 && JSON.stringify(d).length > 2000) delete d[done.shift()];  // (the box only holds so much, so old games go first)
+    return { v: 1, d, ...(t && t.to.includes(key) ? { call: { id: t.id, room: t.room, key: t.key, g: t.g } } : {}) }; }
   take(f, o) {  // what's in a friend's box
     const mine = this.all[f.key] ??= {}; let any = false;
     for (const k in o.d) {

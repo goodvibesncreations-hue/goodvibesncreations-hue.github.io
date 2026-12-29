@@ -9,6 +9,7 @@ import { Skills, shield, USES } from "./skills.js";
 import { Games } from "./games.js";
 import { VERA, TEO, PIM, LIMIT } from "./odds.js";
 import { Odds } from "./club.js";
+import "./balltable.js";
 import { Tables, GAMES as TABLES, LOCALS } from "./tables.js";
 import { Parlour } from "./parlour.js";
 import { DUELS } from "./rules.js";
@@ -175,7 +176,7 @@ function morePage() {
   <h2>Notifications</h2>${bellSwitch()}
   <h2>Record</h2><p>${S.wins} won and ${S.losses} lost against friends. ${S.tier[0] + S.tier.slice(1).toLowerCase()} rank, ${S.rank} points.</p>
   ${installer ? `<button class="main" data-act="install" style="margin-top:20px;width:100%">Add to Home Screen</button>` : ""}
-  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.29 (f8c0)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
+  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.29 (9754)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
   <button class="quiet" data-act="restoreOn" style="padding-left:0">Bring back critters from a backup code</button></div>`;
 }
 
@@ -663,7 +664,7 @@ function useThing(q) {
   if (k === "ball") t = `You roll it. ${lead} brings it back, eventually, to somebody else.`;
   if (k === "bowl") t = "Empty. It was full a minute ago. Nobody saw anything.";
   if (k === "bench") t = "A good place to sit and do nothing on purpose.";
-  if (F.play && F.c) { const [p, a, b] = { chess: ["Play chess", `The pieces are set out. ${lead} has already sat down on one side.`, "Their chess table. The pieces are all set out."], checkers: ["Play checkers", `Gold at one end, pink at the other. ${lead} is guarding the pink ones.`, "Their checkers table. Somebody's left a game half done."], mancala: ["Play mancala", `Six cups a side, four seeds in each. ${lead} has only eaten one.`, "Their mancala board. The seeds are warm from the sun."], darts: ["Play darts", `A dartboard, with a few holes in the wood round it. ${lead} is standing behind you, which is wise.`, "Their dartboard. Most of the holes are near the middle."] }[k]; t = home ? a : b; more.push([p, () => openOdds(k), 1]); }
+  if (F.play && F.c) { const [p, a, b] = { chess: ["Play chess", `The pieces are set out. ${lead} has already sat down on one side.`, "Their chess table. The pieces are all set out."], checkers: ["Play checkers", `Gold at one end, pink at the other. ${lead} is guarding the pink ones.`, "Their checkers table. Somebody's left a game half done."], mancala: ["Play mancala", `Six cups a side, four seeds in each. ${lead} has only eaten one.`, "Their mancala board. The seeds are warm from the sun."], dominoes: ["Play dominoes", `The tiles are face down in a neat heap. ${lead} has sat on two of them.`, "Their dominoes. Somebody's stood them all in a row."], golf: ["Play mini golf", `Six holes, if you squint. ${lead} is standing in the sand.`, "Their mini golf. Mind the windmill."], pool: ["Play pool", `The balls are racked. ${lead} is under the table, waiting for one to drop.`, "Their pool table. The chalk's been used on everything but the cues."], darts: ["Play darts", `A dartboard, with a few holes in the wood round it. ${lead} is standing behind you, which is wise.`, "Their dartboard. Most of the holes are near the middle."] }[k]; t = home ? a : b; more.push([p, () => openOdds(k), 1]); }
   if (k === "plant") t = "It's doing well. Better than the last one.";
   if (k === "lamp") t = "Warm light, the kind that makes a room feel later than it is.";
   if (k === "shelf") t = "Mostly field guides. One's called \"Birds With Opinions\", by Marta.";
@@ -1047,7 +1048,7 @@ const FACES = [[12, 3], [33, 3], [58, 3], [71, 3], [20, 3]];  // who the locals 
 function needOdds() {
   needGames(); odds ??= new Odds($("arcade"), { coins: () => world.s.coins, pay: n => { world.s.coins -= n; }, win: n => { world.s.coins = Math.min(99999, world.s.coins + n); }, s: () => world.s, save: keepWorld, fx: n => snd.fx(n), toast, pic, calm: () => calm.matches, today, off: () => !!world.s.nobets, closed: () => render(),
     symbols: m => PICS[m] ? reelPics[m] ??= PICS[m].map(k => thing(k).toDataURL()) : reelPics.a ??= [...[2, 24, 47, 61, 88].map(sp => pic(sp, 3)), furnPic("star").toDataURL()], critter: runner,
-    tables: () => tables, parlour: () => parlour, pet: () => S.lead.n, friends: () => clubFriends(), mates: () => clubFriends().length > 0 && !!line.ticket, call: (key, t) => parlour.call(key, t),
+    tables: () => tables, parlour: () => parlour, hush: () => { toasts.length = 0; nextToast(); }, pet: () => S.lead.n, friends: () => clubFriends(), mates: () => clubFriends().length > 0 && !!line.ticket, call: (key, t) => parlour.call(key, t),
     prize: k => { if (k !== "plush") { gain({ [k]: 1 }); return k === "honeycake" ? "You got a honey cake!" : `You got ${/^[AEIOU]/.test(ITEMS[k].n) ? "an" : "a"} ${ITEMS[k].n.toLowerCase()}.`; } if (owned("plush") >= 4) { world.s.coins = Math.min(99999, world.s.coins + 25); keepWorld(); return "Another plush! You've got four, so Vera swaps it for 25 coins."; } world.s.home.own.plush = owned("plush") + 1; keepWorld(); return "The plush! You can put it in your house."; } });
 }
 const runner = r => JSON.parse(eng.str(x.cup_one(Math.floor(r() * 4294967296) >>> 0, Math.floor(r() * 4))));
