@@ -176,7 +176,7 @@ function morePage() {
   <h2>Notifications</h2>${bellSwitch()}
   <h2>Record</h2><p>${S.wins} won and ${S.losses} lost against friends. ${S.tier[0] + S.tier.slice(1).toLowerCase()} rank, ${S.rank} points.</p>
   ${installer ? `<button class="main" data-act="install" style="margin-top:20px;width:100%">Add to Home Screen</button>` : ""}
-  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.29 (9754)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
+  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.29 (ec10)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
   <button class="quiet" data-act="restoreOn" style="padding-left:0">Bring back critters from a backup code</button></div>`;
 }
 
@@ -503,7 +503,7 @@ function fightDraw(t, by) {
     if (f.sk) fx.en = landed ? a.en : fx.i > 0 && fx.acts.length ? fx.acts[Math.min(fx.i, fx.acts.length) - 1].en : startEn;
     if (a && (f.sk || a.m === 2)) {
       const c = a.by ? f.them : f.me, o = a.by ? f.me : f.them, nm = q => (f.me.n !== f.them.n ? "" : q === f.them ? "The other " : "Your ") + esc(q.n), hit = `${a.dmg} damage${a.f & 2 ? ", a perfect hit" : ""}${a.f & 4 ? ", super strong" : a.f & 8 ? ", not very strong" : ""}${a.f & 16 ? ", blocked" : ""}.`;
-      fx.say = a.m === 6 ? `${nm(o)} is still burning.${landed ? ` ${a.dmg} damage.` : ""}` : a.m === 2 ? `${nm(c)} guards.` : `${nm(c)} uses ${skills.one(c, a.id).n}.${!landed ? "" : a.f & 1 ? " It missed!" : a.m === 5 ? ` ${a.heal ? `+${a.heal} health.` : EFFECT[c.el]}` : ` ${hit}${a.heal ? ` +${a.heal} health.` : ""}`}`;
+      fx.say = a.m === 6 ? `${nm(o)} is still burning.${landed ? ` ${a.dmg} damage.` : ""}` : a.m === 2 ? `${nm(c)} guards.` : `${nm(c)} uses ${skills.one(c, a.id).n}.${!landed ? "" : a.f & 1 ? " It missed!" : a.m === 5 ? ` ${a.heal ? `+${a.heal} health.` : a.id === 9 || c.el === 3 ? "It's at full health already." : EFFECT[c.el]}` : ` ${hit}${a.heal ? ` +${a.heal} health.` : ""}`}`;
     } else if (a) {
       const who = a.by ? f.them : f.me, d = a.f & 1 ? " It missed!" : ` ${a.dmg}${a.f & 2 ? ", a perfect hit" : ""}${a.f & 4 ? ", super strong" : a.f & 8 ? ", not very strong" : ""}${a.f & 16 ? ", blocked" : ""}.`;
       fx.say = (f.me.n !== f.them.n ? "" : a.by ? "The other " : "Your ") + esc(who.n) + " " + MOVE[a.m] + "." + (landed ? d : "");
@@ -945,7 +945,7 @@ function attackPage() {
   const c = everyone().find(q => q.d === ask.atk); if (!c) return "";
   const e = skills.of(c), l = skills.list(c), row = q => { const on = e.m.includes(q.id), open = q.lv <= c.lv, n = e.u[q.id] || 0, r = skills.rank(c, q.id);
     return `<button class="item atk" data-act="atk1" data-i="${q.id}" aria-pressed="${on}"${open ? "" : " disabled"}><span class="grow"><b>${q.n}</b>${q.t}<br><span class="small dim">${open ? `<span class="${EL[q.el]}">${q.id === 1 || q.id === 3 || q.id === 6 || q.id === 9 ? "plain" : EL[q.el]}</span>${q.pw ? `, power ${q.pw * 10}` : ""}, ${nrg(q.cost).toLowerCase()}.<br>Rank ${r}${r < 5 ? `, next in ${USES[r] - n} uses` : ", the best there is"}` : `Learns it at level ${q.lv}`}</span></span><span class="tick">${on ? "In" : ""}</span></button>`; };
-  return sheet(`${esc(c.n)}'s attacks`, `<p>Pick up to four to take into battle. Guard's always there too. An attack gets stronger the more it's used.</p><div>${l.map(row).join("")}</div><p class="small dim">Battles against friends, and raids, still use Attack, Guard and Special. In the cup, everyone brings the same kind of set.</p><button class="main" data-act="close">Done</button>`);
+  return sheet(`${esc(c.n)}'s attacks`, `<p>Pick up to four to take into battle. Guard's always there too. An attack gets stronger the more it's used.</p><div>${l.map(row).join("")}</div><p class="small dim">You both bring your own attacks to a battle with a friend. If their watch or CYD hasn't been updated yet, it's Attack, Guard and Special. Raids always are, and in the cup everyone brings the same kind of set.</p><button class="main" data-act="close">Done</button>`);
 }
 const learned = [];
 function learnBeat() {
@@ -1153,6 +1153,7 @@ const now = () => { const q = eng.state(); q.news.forEach(toast); return q; };  
 const pickOne = (title, lead, go) => { picker = { title, lead, go }; };
 const LINKSAY = { 1: "Looking for that code", 4: "No such code. Check the letters, or ask for a new one.", 5: "That code has been used, or it's too old." };
 const val = id => $(id)?.value.trim() || "";
+const goes = i => i < 0 ? S.lead : S.team[i];
 const acts = {
   loud(v) { const [k, i] = v.split(","); keep.set(k, i); snd.set(k === "clMusic" ? "music" : "noise", k === "clMusic" ? LOUD[+i] : LOUD[+i] / .65 * .8); if (k === "clNoise") snd.fx("join"); },
   here() { keep.set("clHere", "1"); },
@@ -1234,14 +1235,14 @@ const acts = {
   raid() { findBoss(); }, raidjoin(i) { answerCall(+i); }, sitdown(i) { sitDown(+i); }, mymove() { openMove(S.friends[friend]); }, raidgo() { if (!raids.start()) toast("Wait for a friend to join"); else snd.fx("special"); }, rmove(i) { snd.fx("tap"); raids.move(+i); }, raiddone() { raids.end(); },
   raidleave() { if (raids.lobby) { raids.leave(); return; } talk = { name: "Leave the raid?", say: "The others go on without you, and you don't get a prize.", no: "Stay", more: [["Leave", () => raids.leave()]] }; },
   raidtext() { navigator.share({ text: `I found a boss in Critterlink! Open the app and join me: ${location.href.split("#")[0]}` }).catch(() => {}); },
-  battle() { pickOne("Who goes?", true, i => { if (!x.ask_battle(friend, i)) toast("Not right now"); }); },
+  battle() { pickOne("Who goes?", true, i => { skills.bring(goes(i), x); if (!x.ask_battle(friend, i)) toast("Not right now"); }); },
   trade() { pickOne("Who would you give?", false, i => { ask = { give: i }; }); },
   pick(i) { const p = picker; picker = null; p.go(+i); },
   unpick() { picker = null; }, offer(g) { const r = x.ask_trade(friend, ask.give, +g); ask = null; if (r === 2) toast("Another trade is still finishing"); if (r === 3) toast("Your team and box are full"); },
   own(i) { x.own_set(friend, +i); toast(+i ? "Now say the same over there: tap MY PHONE" : "Just a friend now"); }, ownnew(i) { x.own_set(S.askOwn, +i); },
   send() { if (!S.team.length) { toast("One has to stay with you. Catch another first."); return; } pickOne(`Who goes to your ${S.friends[friend].dev}?`, true, i => { if (x.send_own(friend, i) === 2) toast("Another trip is still finishing"); }); },
   takeout(d) { x.answer(1, -1); const i = S.team.findIndex(c => c.d === +d); if (i >= 0) { x.lead(i); toast(`${now().lead.n} is out with you now`); } },
-  yes() { x.answer(1, -1); }, no() { x.answer(0, 0); }, give(i) { x.answer(1, +i); }, accept() { pickOne("Who goes?", true, i => x.answer(1, i)); },
+  yes() { x.answer(1, -1); }, no() { x.answer(0, 0); }, give(i) { x.answer(1, +i); }, accept() { pickOne("Who goes?", true, i => { skills.bring(goes(i), x); x.answer(1, i); }); },
   makecode() { x.code_make(0); }, newcode() { x.code_make(1); toast("New code made. The old one stops working."); },
   share() { navigator.share({ text: `Link with me on Critterlink! My code is ${S.code} (works once, today). App: ${location.href.split("#")[0]}` }).catch(() => {}); },
   async copy(t) { try { await navigator.clipboard.writeText(t); toast("Copied"); } catch (e) { toast("Couldn't copy. Press and hold the code instead."); } },

@@ -28,9 +28,11 @@ export class Skills {
   // Once at the start of a battle: here's what mine brings.
   arm(f, x) {
     if (!f || !f.sk || f.round !== 1 || f.step || this.set === f.id) return false; this.set = f.id; this.used = {};
-    if (f.sk.even) return false; const c = f.me, m = this.of(c).m.slice(0, 4), r = i => m[i] ? this.rank(c, m[i]) : 1;
-    x.skills_set(m[0] || 0, m[1] || 0, m[2] || 0, m[3] || 0, r(0) | r(1) << 3 | r(2) << 6 | r(3) << 9); return true;
+    if (f.sk.even) return false; x.skills_set(...this.four(f.me)); return true;
   }
+  four(c) { const m = this.of(c).m.slice(0, 4), r = i => m[i] ? this.rank(c, m[i]) : 1; return [m[0] || 0, m[1] || 0, m[2] || 0, m[3] || 0, r(0) | r(1) << 3 | r(2) << 6 | r(3) << 9]; }
+  // Off to a friend's battle: they're told what it brings before it starts.
+  bring(c, x) { x.skills_bring(...this.four(c)); }
   use(id) { if (this.used) this.used[id] = (this.used[id] || 0) + 1; }
   // The battle's over: what it practised. Back come the attacks that went up a rank.
   end(f) {
