@@ -3,7 +3,7 @@
 // table I've called them to, and how our games stand. We each keep every move, so neither phone can make one up.
 import { sha, hex, text } from "./camps.js";
 import { callBox, moveBox } from "./bell.js";
-import { DUELS, replay } from "./rules.js";
+import { DUELS, replay, codes } from "./rules.js";
 import { GAMES } from "./tables.js";
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi, hx = (v, n) => typeof v === "string" && new RegExp(`^[0-9a-f]{${n}}$`).test(v);
 export const STALE = 3 * 86400000;  // no move for this long, and either of you can start again
@@ -18,9 +18,10 @@ export class Parlour {
   get all() { const s = this.k.s(); return s.duels ??= {}; }  // friend's key: {c4: {n, id, c: 1 if I began it (whoever does goes first), m, at, seen}, sent}
   duel(key, kind) { return (this.all[key] || {})[kind] || null; }
   // {g the board, me 0 or 1, mine is it my move?, over, q}
-  view(key, kind) { const q = this.duel(key, kind); if (!q) return null; const g = replay(kind, q.m), me = q.c ? 0 : 1; return { g, me, mine: !g.over && g.t === me, over: g.over, won: g.over && g.win === me, tie: g.over && g.win < 0, q }; }
+  view(key, kind) { const q = this.duel(key, kind); if (!q) return null; const g = replay(kind, q.m), me = key === "two" ? (g.over ? 0 : g.t) : q.c ? 0 : 1;  // (two: both of us on this phone)
+    return { g, me, mine: !g.over && g.t === me, over: g.over, won: g.over && g.win === me, tie: g.over && g.win < 0, q }; }
   canStart(key, kind) { const v = this.view(key, kind); return !v || v.over || (this.k.now() - v.q.at > STALE); }
-  begin(key, kind) { if (!this.canStart(key, kind)) return false; const was = this.duel(key, kind), f = this.all[key] ??= {}; f[kind] = { n: (was ? was.n : 0) + 1, id: crypto.getRandomValues(new Uint32Array(1))[0], c: 1, m: "", at: this.k.now() }; this.k.save(); return true; }
+  begin(key, kind, c = 1, more = {}) { if (!this.canStart(key, kind)) return false; const was = this.duel(key, kind), f = this.all[key] ??= {}; f[kind] = { n: (was ? was.n : 0) + 1, id: crypto.getRandomValues(new Uint32Array(1))[0], c, m: "", at: this.k.now(), ...more }; this.k.save(); return true; }
   play(key, kind, x) {  // x: where, or "!" to give up
     const v = this.view(key, kind); if (!v || !v.mine) return null; const D = DUELS[kind]; if (x !== "!" && !D.moves(v.g).includes(x)) return null;
     v.q.m += x === "!" ? "!" : D.code(x); v.q.at = this.k.now(); this.ring(key, "d"); this.k.save(); return this.view(key, kind);
@@ -37,7 +38,7 @@ export class Parlour {
       const t = o.d[k], m = mine[k], fresh = !m || t.n > m.n || (t.n === m.n && t.id > m.id && t.id !== m.id);
       if (fresh) { mine[k] = { n: t.n, id: t.id, c: 1 - t.c, m: t.m, at: this.k.now() }; any = true; this.k.moved(f, k, this.view(f.key, k)); continue; }
       if (t.n !== m.n || t.id !== m.id || t.c === m.c || t.m.length <= m.m.length || !t.m.startsWith(m.m)) continue;
-      const me = m.c ? 0 : 1; let g = replay(k, m.m), ok = true; for (const c of t.m.slice(m.m.length)) { if (g.over || g.t === me) ok = false; else g = c === "!" ? { ...g, over: true } : DUELS[k].play(g, DUELS[k].read(c)); } if (!ok) continue;  // (only their own moves are news)
+      const me = m.c ? 0 : 1; let g = replay(k, m.m), ok = true; for (const c of codes(k, t.m.slice(m.m.length))) { if (g.over || g.t === me) ok = false; else g = c === "!" ? { ...g, over: true } : DUELS[k].play(g, DUELS[k].read(c)); } if (!ok) continue;  // (only their own moves are news)
       m.m = t.m; m.at = this.k.now(); any = true; this.k.moved(f, k, this.view(f.key, k));
     }
     const had = this.calls[f.key]; if (o.call) { if (!had || had.id !== o.call.id) { this.calls[f.key] = o.call; any = true; this.k.called(f, o.call); } } else if (had) { delete this.calls[f.key]; any = true; } return any;

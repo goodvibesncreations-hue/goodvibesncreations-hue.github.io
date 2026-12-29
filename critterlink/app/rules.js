@@ -1,6 +1,7 @@
 // The rules of the newer games at The Long Odds, with nothing to look at: roulette, baccarat, video poker, the slot
-// machines, connect four and reversi. (cards.js has blackjack, the races, and what beats what in poker.)
+// machines, connect four and reversi. (chess.js has chess; cards.js has blackjack, the races, and what beats what in poker.)
 import { rank, strength, chance } from "./cards.js";
+import { CHESS } from "./chess.js";
 // ---- roulette: one zero ----
 export const WHEEL = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
 const REDS = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
@@ -68,11 +69,17 @@ export const DUELS = {
     },
     count: g => [g.b.filter(v => v === 0).length, g.b.filter(v => v === 1).length],
     code: x => A64[x], read: c => A64.indexOf(c) },
+  ch: CHESS,
 };
+export const codes = (kind, m) => DUELS[kind].size === 2 ? m.match(/!|[^!]{1,2}/g) || [] : [...m];  // (a move at chess is two letters)
 // Every move again from the start. null: somebody's sent something that can't be. "!" at the end: whoever's turn it was gave up.
+const again = new Map();
 export function replay(kind, m) {
-  const D = Object.hasOwn(DUELS, kind) && DUELS[kind]; if (!D || typeof m !== "string" || m.length > D.most + 1) return null;
-  let g = D.start(); for (const c of m) { if (g.over) return null; if (c === "!") { g = { ...g, over: true, win: 1 - g.t, quit: 1 }; continue; } const x = D.read(c); if (x < 0 || !D.moves(g).includes(x)) return null; g = D.play(g, x); } return g;
+  const k = kind + m; if (again.has(k)) return again.get(k); const g = replay1(kind, m); if (again.size > 60) again.clear(); again.set(k, g); return g;
+}
+function replay1(kind, m) {
+  const D = Object.hasOwn(DUELS, kind) && DUELS[kind]; if (!D || typeof m !== "string" || m.length > D.most * (D.size || 1) + 1) return null;
+  let g = D.start(); for (const c of codes(kind, m)) { if (g.over) return null; if (c === "!") { g = { ...g, over: true, win: 1 - g.t, quit: 1 }; continue; } const x = D.read(c); if (x < 0 || !D.moves(g).includes(x)) return null; g = D.play(g, x); } return g;
 }
 // Vera, when there's nobody else. She looks a few moves ahead, and she's not always paying attention.
 const CORNER = [120, -20, 20, 5, 5, 20, -20, 120, -20, -40, -5, -5, -5, -5, -40, -20, 20, -5, 15, 3, 3, 15, -5, 20, 5, -5, 3, 3, 3, 3, -5, 5];

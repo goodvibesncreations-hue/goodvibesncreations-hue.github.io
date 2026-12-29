@@ -11,6 +11,7 @@ import { VERA, TEO, PIM, LIMIT } from "./odds.js";
 import { Odds } from "./club.js";
 import { Tables, GAMES as TABLES, LOCALS } from "./tables.js";
 import { Parlour } from "./parlour.js";
+import { DUELS } from "./rules.js";
 import { race } from "./cards.js";
 import { Vale, ROMY, PRICE, petals } from "./rose.js";
 import { Raids, SHOW } from "./raids.js";
@@ -139,6 +140,7 @@ function friendsPage() {
     const l = eng.json("chat_json", friend), can = f.on && f.can === 1 && !f.busy, when = t => new Date(Date.UTC(2026, 0, 1) + t * 1000).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: "UTC" });
     return `<div class="page talk"><button class="back" data-act="friend" data-i="-1">All friends</button><div class="row" style="align-items:center">${f.c ? img(f.c).replace('class="pic"', 'class="pic" style="flex:none"') : ""}<div><h1>${esc(f.n)}</h1><p>${status(f)}</p>${f.c ? `<p class="dim small">With ${esc(f.c.n)}, level ${f.c.lv}</p>` : ""}</div></div>
     ${f.raid && !LATE.has(f.raid) ? `<button class="main" data-act="raidjoin" data-i="${f.i}" style="margin-top:12px;width:100%">Join ${esc(f.n)}'s boss raid</button>` : ""}
+    ${myMove(f) ? `<button class="main" data-act="mymove" style="margin-top:12px;width:100%">Your move at ${DUELS[myMove(f)[0]].n.toLowerCase()}</button>` : ""}
     ${callFrom(f) ? `<button class="main" data-act="sitdown" data-i="${f.i}" style="margin-top:12px;width:100%">Join ${esc(f.n)}'s table: ${TABLES[callFrom(f).g].toLowerCase().replace("texas hold'em", "poker")}</button>` : ""}
     <div class="row" style="margin-top:12px"><button class="main" data-act="battle"${can ? "" : " disabled"}>Battle</button>${f.mine ? `<button data-act="send"${can ? "" : " disabled"}>Send a critter</button>` : `<button data-act="trade"${can && S.team.length ? "" : " disabled"}>Trade or gift</button>`}</div>
     ${f.dev === "phone" ? `<button data-act="visit" style="margin-top:8px;width:100%"${line.ticket ? "" : " disabled"}>Visit ${f.mine ? "its" : "their"} camp</button>` : ""}
@@ -173,7 +175,7 @@ function morePage() {
   <h2>Notifications</h2>${bellSwitch()}
   <h2>Record</h2><p>${S.wins} won and ${S.losses} lost against friends. ${S.tier[0] + S.tier.slice(1).toLowerCase()} rank, ${S.rank} points.</p>
   ${installer ? `<button class="main" data-act="install" style="margin-top:20px;width:100%">Add to Home Screen</button>` : ""}
-  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.28 (bbdb)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
+  <p class="dim small" style="margin-top:28px">App ID ${S.id}<br>Version 26.12.28 (6ab7)<br>Critterlink for watches and the CYD: <a href="../" target="_blank" rel="noopener" style="color:inherit">install page</a></p>
   <button class="quiet" data-act="restoreOn" style="padding-left:0">Bring back critters from a backup code</button></div>`;
 }
 
@@ -429,7 +431,7 @@ async function goFrom() {  // a notification was tapped: there we go
   }
   cameFrom = ""; const i = await bell.who(q.slice(1), S.friends);
   if (i < 0 || talk || ask) return;
-  if (q[0] === "m") { tab = "friends"; friend = i; } else if (q[0] === "d") { tab = "world"; openOdds("duels"); } else if (q[0] === "a") { const c = callFrom(S.friends[i]); if (c) { ASIDE.add(c.id); sitDown(i); } else { parlour.asked = -1e12; tab = "world"; } } else if (q[0] === "r") { if (S.friends[i].raid) ASIDE.delete(S.friends[i].raid); tab = "friends"; friend = i; } else tab = "world";
+  if (q[0] === "m") { tab = "friends"; friend = i; } else if (q[0] === "d") { tab = "world"; if (parlour) parlour.asked = -1e12; openMove(S.friends[i]); } else if (q[0] === "a") { const c = callFrom(S.friends[i]); if (c) { ASIDE.add(c.id); sitDown(i); } else { parlour.asked = -1e12; tab = "world"; } } else if (q[0] === "r") { if (S.friends[i].raid) ASIDE.delete(S.friends[i].raid); tab = "friends"; friend = i; } else tab = "world";
   render();
 }
 function startBell() {
@@ -661,6 +663,7 @@ function useThing(q) {
   if (k === "ball") t = `You roll it. ${lead} brings it back, eventually, to somebody else.`;
   if (k === "bowl") t = "Empty. It was full a minute ago. Nobody saw anything.";
   if (k === "bench") t = "A good place to sit and do nothing on purpose.";
+  if (k === "chess") { t = home ? `The pieces are set out. ${lead} has already sat down on one side.` : "Their chess table. The pieces are all set out."; more.push(["Play chess", () => openOdds("chess"), 1]); }
   if (k === "plant") t = "It's doing well. Better than the last one.";
   if (k === "lamp") t = "Warm light, the kind that makes a room feel later than it is.";
   if (k === "shelf") t = "Mostly field guides. One's called \"Birds With Opinions\", by Marta.";
@@ -700,7 +703,7 @@ const rodPic = () => `<img class="wide" alt="" src="data:image/svg+xml,${encodeU
 function shopPage() {
   const s = world.s, tab = ask.shop, row = (im, n, d, b) => `<div class="thing">${im}<span><b>${n}</b><span class="small dim">${d}</span></span>${b}</div>`;
   const buy = (k, c, more = "") => `<button data-act="buy" data-i="${k}"${s.coins < c || more ? " disabled" : ""}>${more || c}</button>`;
-  const b = tab === "buy" ? row(icon("honeycake"), "Honey cake", `You have ${s.bag.honeycake || 0}`, buy("honeycake", 12)) + (s.rod ? "" : row(rodPic(), "Fishing rod", "For any water that isn't on fire", buy("rod", 30))) + FORSALE.filter(k => !FURN[k].gift).map(k => row(furnImg(k), FURN[k].n, owned(k) ? `You have ${owned(k)}` : "For your house", buy(k, FURN[k].c, owned(k) >= 4 ? "Enough" : ""))).join("")
+  const b = tab === "buy" ? row(icon("honeycake"), "Honey cake", `You have ${s.bag.honeycake || 0}`, buy("honeycake", 12)) + (s.rod ? "" : row(rodPic(), "Fishing rod", "For any water that isn't on fire", buy("rod", 30))) + FORSALE.filter(k => !FURN[k].gift).map(k => row(furnImg(k), FURN[k].n, owned(k) ? `You have ${owned(k)}` : k === "chess" ? "For your house or yard. Play your critter, or a friend" : "For your house", buy(k, FURN[k].c, owned(k) >= 4 ? "Enough" : ""))).join("")
     : [...Object.keys(FISH), "boot", ...BERRIES].filter(k => s.bag[k]).map(k => row(icon(k), `${ITEMS[k].n}${s.bag[k] > 1 ? " x" + s.bag[k] : ""}`, ITEMS[k].c === 1 ? "1 coin, and she's being kind" : `${ITEMS[k].c || 2} coins each`, `<button data-act="sell" data-i="${k}">Sell 1</button>`)).join("") || `<p>You haven't got any berries or fish. The bushes fill up again every day.</p>`;
   return sheet("Nadia's shop", `<p>You have <b>${coins(s.coins)}</b>.</p>${b}<button class="main" data-act="close">Done</button>`);
 }
@@ -800,7 +803,7 @@ function meetSomeone(a) {
   if (a.kind === "pal") { if (world.s.in === "camp") meetTheirs(a.p); else meetPal(a.p); return; }
   if (a.kind === "water") { castAt(a); return; }
   if (a.kind === "floor") { ask = { place: a }; return; }
-  if (a.kind === "furn" && FURN[a.q[0]].play) { snd.fx("tap"); openOdds(FURN[a.q[0]].play); return; }
+  if (a.kind === "furn" && FURN[a.q[0]].play && !FURN[a.q[0]].c) { snd.fx("tap"); openOdds(FURN[a.q[0]].play); return; }
   if (a.kind === "furn") { useThing(a.q); return; }
   if (a.kind === "folk" && a.f.story) { shore.meet(a.f); return; }
   if (a.kind === "boat") { if (world.s.far === 2) shore.back(); else shore.board(); return; }
@@ -1044,16 +1047,18 @@ const FACES = [[12, 3], [33, 3], [58, 3], [71, 3], [20, 3]];  // who the locals 
 function needOdds() {
   needGames(); odds ??= new Odds($("arcade"), { coins: () => world.s.coins, pay: n => { world.s.coins -= n; }, win: n => { world.s.coins = Math.min(99999, world.s.coins + n); }, s: () => world.s, save: keepWorld, fx: n => snd.fx(n), toast, pic, calm: () => calm.matches, today, off: () => !!world.s.nobets, closed: () => render(),
     symbols: m => PICS[m] ? reelPics[m] ??= PICS[m].map(k => thing(k).toDataURL()) : reelPics.a ??= [...[2, 24, 47, 61, 88].map(sp => pic(sp, 3)), furnPic("star").toDataURL()], critter: runner,
-    tables: () => tables, parlour: () => parlour, friends: () => clubFriends(), mates: () => clubFriends().length > 0 && !!line.ticket, call: (key, t) => parlour.call(key, t),
+    tables: () => tables, parlour: () => parlour, pet: () => S.lead.n, friends: () => clubFriends(), mates: () => clubFriends().length > 0 && !!line.ticket, call: (key, t) => parlour.call(key, t),
     prize: k => { if (k !== "plush") { gain({ [k]: 1 }); return k === "honeycake" ? "You got a honey cake!" : `You got ${/^[AEIOU]/.test(ITEMS[k].n) ? "an" : "a"} ${ITEMS[k].n.toLowerCase()}.`; } if (owned("plush") >= 4) { world.s.coins = Math.min(99999, world.s.coins + 25); keepWorld(); return "Another plush! You've got four, so Vera swaps it for 25 coins."; } world.s.home.own.plush = owned("plush") + 1; keepWorld(); return "The plush! You can put it in your house."; } });
 }
 const runner = r => JSON.parse(eng.str(x.cup_one(Math.floor(r() * 4294967296) >>> 0, Math.floor(r() * 4))));
 const clubFriends = () => camps && S ? camps.friends(S.friends).map(f => ({ ...f, key: hex(f.theirs).slice(0, 10) })) : [];
 const callFrom = f => { if (!parlour || !world || world.s.nobets || (tables && tables.r)) return null; const o = clubFriends().find(q => q.i === f.i), c = o && parlour.calls[o.key]; return c && !LATE.has(c.id) ? c : null; };
+const myMove = f => { const o = parlour && clubFriends().find(q => q.i === f.i); if (!o) return null; for (const k in DUELS) { const v = parlour.view(o.key, k); if (v && v.mine && v.q.m) return [k, o.key]; } return null; };
+function openMove(f) { const m = f && myMove(f); openOdds("duels"); if (m && odds.page === "duels") odds.duel(m.join(".")); }
 function startClub() {
   needOdds();
-  parlour = new Parlour({ s: () => world.s, now: () => Date.now(), camps: () => camps, friends: clubFriends, save: keepWorld, changed: () => { if (odds.on && odds.page === "duels") odds.duels(); render(); }, called: () => {},
-    moved: (f, k, v) => { if (!odds.moved(f, k)) toast(v.over ? v.won ? `${f.n} gave up. You win!` : `Your game with ${f.n} is over` : `${f.n} has made a move. It's your turn`); } });
+  parlour = new Parlour({ s: () => world.s, now: () => Date.now(), camps: () => camps, friends: clubFriends, save: keepWorld, changed: () => { if (odds.on && (odds.page === "duels" || odds.page === "chess")) odds[odds.page](); render(); }, called: () => {},
+    moved: (f, k, v) => { if (!odds.moved(f, k)) toast(v.over ? v.won ? `${f.n} gave up. You win!` : `Your game with ${f.n} is over` : `${f.n} has made a move at ${DUELS[k].n.toLowerCase()}. It's your turn`); } });
   tables = new Tables(line, { name: () => S.name, face: () => [S.lead.skin, S.lead.st], local: i => FACES[i], keep: o => { if (o) keep.set("clTable", JSON.stringify(o)); else try { localStorage.removeItem("clTable"); } catch (e) {} },
     pay: n => odds.stake(n), win: n => odds.back(n), purse: () => Math.min(world.s.coins, Math.max(0, odds.spare)), raced: (seed, run, v) => { const R = race(seed, runner, run); return R.order[0] === v[0] ? Math.floor(v[1] * R.pays[v[0]]) : 0; },
     ended: (why, n) => odds.goodbye(why, n), changed: was => odds.news(was), uncall: () => parlour.uncall() });
@@ -1069,7 +1074,7 @@ async function sitDown(i, ask1) {  // a friend's called me to a table: is it sti
   snd.fx("meet"); talk = { name: `${esc(f.n)}'s at The Long Odds`, say: `There's a chair for you at the ${{ poker: "poker", bj21: "blackjack", wheel: "roulette", races: "races" }[c.g]}${c.g === "races" ? "" : " table"}. Come and play?`, no: "Not now", more: [["Sit down", go, 1]] }; render();
 }
 function clubBeat() {
-  tables.tick(eng.now()); tables.turn(eng.now()); odds.pulse(); const away = document.hidden; if (!away) parlour.turn(odds.on && (odds.page === "board" || odds.page === "duels") ? 2 : ["odds", "cards", "reels"].includes(world.s.in) ? 1 : 0);
+  tables.tick(eng.now()); tables.turn(eng.now()); odds.pulse(); const away = document.hidden; if (!away) parlour.turn(odds.on && ["board", "duels", "chess"].includes(odds.page) ? 2 : ["odds", "cards", "reels"].includes(world.s.in) ? 1 : 0);
   if (tables.r && !odds.on && !talk && !ask && !S.fight && !S.with && !S.wild && !(raids && raids.r) && !S.link && !S.egg && line.ticket && over.hidden && mode() !== "lock" && !(games && games.on)) openOdds("table");  // (back after a battle, or after the app was closed)
   if (away || tables.r || peeking || talk || ask || picker || S.with || S.fight || S.wild || S.egg || S.link || !line.ticket || (raids && raids.r) || (odds.on && (odds.st?.p || odds.anim)) || world.fish || (games && games.on && !odds.on)) return;
   const f = S.friends.find(f => { const c = callFrom(f); return c && !ASIDE.has(c.id); }); if (f) { ASIDE.add(callFrom(f).id); sitDown(f.i, true); }
@@ -1225,7 +1230,7 @@ const acts = {
   async bellon() { const r = await bell.turnOn(S.friends); toast(r === "on" ? "Notifications are on" : r === "no" ? "Your phone said no to notifications" : "That didn't work. Check your internet and try again."); render(); },
   async belloff() { await bell.turnOff(); toast("Notifications are off"); render(); }, async belltest() { toast(await bell.test() ? "Sent. It should buzz in a moment." : "It couldn't be sent. Turn them off and on again."); },
   bellhide() { keep.set("clBellNo", "1"); },
-  raid() { findBoss(); }, raidjoin(i) { answerCall(+i); }, sitdown(i) { sitDown(+i); }, raidgo() { if (!raids.start()) toast("Wait for a friend to join"); else snd.fx("special"); }, rmove(i) { snd.fx("tap"); raids.move(+i); }, raiddone() { raids.end(); },
+  raid() { findBoss(); }, raidjoin(i) { answerCall(+i); }, sitdown(i) { sitDown(+i); }, mymove() { openMove(S.friends[friend]); }, raidgo() { if (!raids.start()) toast("Wait for a friend to join"); else snd.fx("special"); }, rmove(i) { snd.fx("tap"); raids.move(+i); }, raiddone() { raids.end(); },
   raidleave() { if (raids.lobby) { raids.leave(); return; } talk = { name: "Leave the raid?", say: "The others go on without you, and you don't get a prize.", no: "Stay", more: [["Leave", () => raids.leave()]] }; },
   raidtext() { navigator.share({ text: `I found a boss in Critterlink! Open the app and join me: ${location.href.split("#")[0]}` }).catch(() => {}); },
   battle() { pickOne("Who goes?", true, i => { if (!x.ask_battle(friend, i)) toast("Not right now"); }); },
